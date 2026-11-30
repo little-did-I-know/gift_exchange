@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "host": "node scripts/serve.mjs"
   },
   "dependencies": {
     "cannon-es": "^0.20.0",

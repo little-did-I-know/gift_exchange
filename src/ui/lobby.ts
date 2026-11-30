@@ -1,6 +1,16 @@
 import type { HostSession } from '../net/host'
 import { clear, copyText, el } from './dom'
 
+/** True when the address only works on the computer it was opened on. */
+export function isLocalOnlyAddress(url: string): boolean {
+  try {
+    const { hostname } = new URL(url)
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname.endsWith('.localhost')
+  } catch {
+    return false
+  }
+}
+
 type LobbyHost = Pick<HostSession, 'getState' | 'start' | 'removeViewer' | 'subscribe'>
 
 /** The host's waiting room. Returns a function that stops live updates. */
@@ -57,6 +67,13 @@ export function renderLobby(root: HTMLElement, host: LobbyHost, viewerUrl: strin
       el('h1', {}, 'Waiting room'),
       el('p', {}, 'Send this link to everyone. Keep this tab open for the whole draw.'),
       el('div', { class: 'link-row' }, link, copy),
+      isLocalOnlyAddress(viewerUrl)
+        ? el(
+            'p',
+            { class: 'message', 'data-role': 'local-warning', 'data-state': 'error' },
+            'This link only works on this computer. To let other people join, open this app using the network address printed by the start command (or your tunnel address) and create the room again.',
+          )
+        : '',
       el('h2', {}, `Watching now (${state.viewers.length})`),
       state.viewers.length ? list : el('p', { class: 'muted' }, 'Nobody has joined yet.'),
       confirming ? confirmBox : start,

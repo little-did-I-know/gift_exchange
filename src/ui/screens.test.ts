@@ -115,3 +115,24 @@ describe('results page', () => {
     expect(root.textContent).toMatch(/not a valid results link/i)
   })
 })
+
+describe('lobby link warning', () => {
+  it('warns when the viewer link points at this computer only', () => {
+    const root = mount()
+    renderLobby(root, fakeHost(), 'http://localhost:4173/#/watch/abc')
+    expect(root.querySelector('[data-role="local-warning"]')!.textContent).toMatch(/only works on this computer/i)
+  })
+
+  it('warns for 127.0.0.1 too', () => {
+    const root = mount()
+    renderLobby(root, fakeHost(), 'http://127.0.0.1:4173/#/watch/abc')
+    expect(root.querySelector('[data-role="local-warning"]')).not.toBeNull()
+  })
+
+  it('does not warn for an address other people can reach', () => {
+    const root = mount()
+    renderLobby(root, fakeHost(), 'http://192.168.1.20:4173/#/watch/abc')
+    renderLobby(root, fakeHost(), 'https://someone.github.io/gift/#/watch/abc')
+    expect(root.querySelector('[data-role="local-warning"]')).toBeNull()
+  })
+})

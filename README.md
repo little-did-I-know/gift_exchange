@@ -32,6 +32,21 @@ npm run build    # outputs dist/
 
 While developing, `#/preview/<theme>/<scene>?step=0&t=4000` shows one scene without a live session. Themes: `holiday`, `game-show`, `minimal`, `pastel`. Scenes: `hat`, `fireplace`, `ball-machine`, `gift-box`.
 
+## Host from your own computer
+
+You do not need GitHub Pages. You can serve the app from your own computer instead.
+
+1. Install [Node.js](https://nodejs.org) (version 20 or newer), then in this folder run `npm install`.
+2. Run `npm run host`. The first run builds the site; add `-- --rebuild` after code changes, or `-- --port 8080` to change the port.
+3. It prints one or more network addresses, such as `http://192.168.1.20:4173/`. **Open the app on your computer using one of those addresses, not `localhost`.** The viewer link is built from the address you opened, and a `localhost` link only works on your own computer. The waiting room warns you if you do this by mistake.
+4. Share the viewer link from the waiting room.
+
+Who can join:
+
+- **People on the same Wi-Fi or network** can open the link right away. If it does not load, allow Node.js through your computer's firewall for private networks.
+- **People elsewhere** need a way to reach your computer. The simplest is a tunnel tool such as Cloudflare Tunnel (`cloudflared tunnel --url http://localhost:4173`) or ngrok. Open the public address it prints on your computer, then create the room there, and share the link from the waiting room.
+
+Notes: the draw itself still connects browsers directly through the free PeerJS broker, so everyone needs an internet connection. Copy buttons may ask you to press Ctrl+C on plain `http` addresses, because browsers only allow automatic copying on secure pages.
 ## Deploy to GitHub Pages
 
 1. Push this project to a GitHub repository whose default branch is `main`.
