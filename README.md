@@ -55,6 +55,18 @@ Keep the host tab open until the draw finishes. The room lives in the host's bro
 | Minimal | Names from a hat, or the ball machine (in black and white) |
 | Playful Pastel | Unwrapping a gift |
 
+### What the reveals look like
+
+| Names from a hat (Cozy Holiday) | Fireplace (Cozy Holiday) |
+|---|---|
+| ![A slip is pulled from a hat and unfolds to show the name](docs/media/hat-holiday.gif) | ![Smoke rises from the fire and gathers into the letters of the name](docs/media/fireplace-holiday.gif) |
+
+| Lottery ball machine (Game Show) | Unwrapping a gift (Playful Pastel) |
+|---|---|
+| ![Balls tumble in a globe and one opens to show the name](docs/media/ball-machine-game-show.gif) | ![A gift box shakes, the lid flies off and a name card rises out](docs/media/gift-box-pastel.gif) |
+
+The Minimal theme uses the hat and the ball machine in black and white. These clips were recorded from the real scenes at 10 frames a second, so the live version is smoother.
+
 Devices without 3D support, and people who have asked their computer for reduced motion, get a simple text reveal instead, so nobody is locked out.
 
 ## Where to host it
