@@ -136,3 +136,16 @@ describe('lobby link warning', () => {
     expect(root.querySelector('[data-role="local-warning"]')).toBeNull()
   })
 })
+describe('results page theme', () => {
+  it('uses the theme the draw was run with', () => {
+    const root = mount()
+    renderResultsPage(root, encodeResults(people, assignments, 'pastel'))
+    expect(document.body.dataset.theme).toBe('pastel')
+  })
+
+  it('falls back to the default theme for an unknown one', () => {
+    const root = mount()
+    renderResultsPage(root, encodeResults(people, assignments, 'nope'))
+    expect(document.body.dataset.theme).toBe('holiday')
+  })
+})

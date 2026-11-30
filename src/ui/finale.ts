@@ -16,9 +16,10 @@ export function renderFinale(
   people: readonly Person[],
   assignments: readonly Assignment[],
   baseUrl: string,
+  themeId?: string,
 ): void {
   clear(root)
-  const result = buildResultsLink(baseUrl, people, assignments)
+  const result = buildResultsLink(baseUrl, people, assignments, themeId)
   const share =
     result.kind === 'link'
       ? el('div', { class: 'link-row' }, linkField(result.url), copyButton(result.url, 'Copy results link'))

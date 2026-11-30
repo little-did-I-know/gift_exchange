@@ -11,6 +11,7 @@ const STATUS_TEXT: Record<ViewerStatus, string> = {
   connected: '',
   'host-lost': 'The host disconnected. Trying to reconnect\u2026 If this keeps happening, ask the host to share their screen on the video call.',
   removed: 'The host removed you from this draw.',
+  full: 'This draw room is full. Ask the host for help, or watch their screen share on the video call.',
 }
 
 const SLOW_TEXT =

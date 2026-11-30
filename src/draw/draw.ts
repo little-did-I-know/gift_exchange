@@ -1,3 +1,4 @@
+import { graphemeLength } from '../text/graphemes'
 import type { Assignment, Setup } from './types'
 
 export const MIN_PEOPLE = 3
@@ -30,7 +31,7 @@ function shuffled<T>(items: readonly T[], random: RandomSource): T[] {
   return copy
 }
 
-const nameLength = (name: string) => [...name.trim()].length
+const nameLength = (name: string) => graphemeLength(name.trim())
 
 /** For each giver id, the receiver ids they are allowed to draw. */
 function allowedReceivers(setup: Setup): Map<string, string[]> {
@@ -138,18 +139,45 @@ export function validateSetup(setup: Setup): ValidationResult {
   }
 }
 
+/** How many random arrangements to try before falling back to the exact matcher. */
+const MAX_UNIFORM_TRIES = 5000
+
+/**
+ * Picks a uniformly random valid arrangement by shuffling and keeping the first valid one.
+ * Returns null when valid arrangements are so rare that this gives up.
+ */
+function sampleUniform(
+  ids: readonly string[],
+  options: Map<string, string[]>,
+  random: RandomSource,
+): Map<string, string> | null {
+  const allowed = new Map([...options].map(([giver, receivers]) => [giver, new Set(receivers)]))
+  for (let attempt = 0; attempt < MAX_UNIFORM_TRIES; attempt++) {
+    const receivers = shuffled(ids, random)
+    if (ids.every((giver, i) => allowed.get(giver)?.has(receivers[i]))) {
+      return new Map(ids.map((giver, i) => [giver, receivers[i]]))
+    }
+  }
+  return null
+}
+
 /** Computes the draw. Throws if the setup is invalid. The result is in reveal order. */
 export function computeDraw(setup: Setup, random: RandomSource = secureRandom): Assignment[] {
   const validation = validateSetup(setup)
   if (!validation.ok) throw new Error(validation.message)
 
   const options = allowedReceivers(setup)
-  const shuffledOptions = new Map<string, string[]>()
-  for (const [giver, receivers] of options) shuffledOptions.set(giver, shuffled(receivers, random))
+  const ids = setup.people.map((p) => p.id)
 
-  const givers = shuffled(setup.people.map((p) => p.id), random)
-  const matching = matchAll(givers, shuffledOptions)
+  let matching = sampleUniform(ids, options, random)
+  if (!matching) {
+    // Very strict rules: fall back to an exact (not perfectly uniform) matching.
+    const shuffledOptions = new Map<string, string[]>()
+    for (const [giver, receivers] of options) shuffledOptions.set(giver, shuffled(receivers, random))
+    matching = matchAll(shuffled(ids, random), shuffledOptions)
+  }
   if (!matching) throw new Error('No valid draw exists.')
 
-  return shuffled(givers, random).map((giverId) => ({ giverId, receiverId: matching.get(giverId) as string }))
+  const chosen = matching
+  return shuffled(ids, random).map((giverId) => ({ giverId, receiverId: chosen.get(giverId) as string }))
 }

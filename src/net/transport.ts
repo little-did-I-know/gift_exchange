@@ -5,6 +5,8 @@ export type WireMessage =
   /** offsetMs is how far into the current step the host was when it sent this (host-measured, so clocks need not agree). */
   | { t: 'state'; state: SessionState; offsetMs: number }
   | { t: 'bye' }
+  /** Sent by the host to a viewer who tried to join a room that has no space left. */
+  | { t: 'full' }
 
 /** A node in the host-and-viewers network. A viewer only ever has the host as a peer. */
 export interface Transport {

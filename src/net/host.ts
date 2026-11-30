@@ -5,12 +5,16 @@ import type { SessionAction, SessionState } from '../session/state'
 import type { Timers, Transport } from './transport'
 
 export const HOST_STORAGE_KEY = 'gift-exchange-host'
+/** Most viewers one room accepts, so a stray script cannot flood the host. */
+export const MAX_VIEWERS = 100
 
 export interface HostDeps extends Timers {
   store: Storage
   blocked: readonly BlockedPair[]
   /** True when rebuilding after a page refresh: a running draw comes back paused. */
   restored?: boolean
+  /** Overrides MAX_VIEWERS (used by tests). */
+  maxViewers?: number
 }
 
 export interface HostSession {
@@ -86,6 +90,12 @@ export function createHostSession(transport: Transport, initial: SessionState, d
 
   transport.onMessage((from, msg) => {
     if (msg.t === 'hello') {
+      const known = state.viewers.some((v) => v.id === from)
+      if (!known && state.viewers.length >= (deps.maxViewers ?? MAX_VIEWERS)) {
+        transport.sendTo(from, { t: 'full' })
+        transport.kick(from)
+        return
+      }
       const before = state
       dispatch({ type: 'viewer-joined', id: from, name: msg.name })
       if (state === before) transport.sendTo(from, stateMessage())

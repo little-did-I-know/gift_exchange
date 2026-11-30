@@ -205,3 +205,49 @@ describe('host refresh', () => {
     expect(restored.getState().stepIndex).toBe(2)
   })
 })
+describe('viewer limits and cleanup', () => {
+  it('turns viewers away once the room is full', async () => {
+    const { clock, store, net } = await setup()
+    createHostSession(net.createHost('host-cap'), initialState('holiday', 'hat', people), {
+      ...clock,
+      store,
+      blocked: [],
+      maxViewers: 2,
+    })
+    const hostSession = loadSavedHost(store)
+    expect(hostSession).not.toBeNull()
+    const join = async (name: string) => {
+      const viewer = joinSession(() => net.connect('host-cap'), name, clock)
+      await tick()
+      return viewer
+    }
+    const a = await join('A')
+    await join('B')
+    const c = await join('C')
+    expect(loadSavedHost(store)!.state.viewers.map((v) => v.name)).toEqual(['A', 'B'])
+    expect(c.status()).toBe('full')
+    expect(a.status()).toBe('connected')
+  })
+
+  it('closes its old connection when the host drops, so nothing is left open', async () => {
+    const { clock, net, hostTransport } = await setup()
+    const closed: string[] = []
+    const viewer = joinSession(
+      async () => {
+        const transport = await net.connect('host-1')
+        const original = transport.close.bind(transport)
+        transport.close = () => {
+          closed.push(transport.selfId)
+          original()
+        }
+        return transport
+      },
+      'A',
+      clock,
+    )
+    await tick()
+    hostTransport.close()
+    expect(viewer.status()).toBe('host-lost')
+    expect(closed).toHaveLength(1)
+  })
+})

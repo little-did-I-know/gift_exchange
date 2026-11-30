@@ -67,3 +67,24 @@ describe('results codec', () => {
     expect(result.kind).toBe('text')
   })
 })
+
+describe('results link theme', () => {
+  it('round trips the theme', () => {
+    expect(decodeResults(encodeResults(people, assignments, 'pastel'))?.themeId).toBe('pastel')
+  })
+
+  it('still decodes links made without a theme', () => {
+    const decoded = decodeResults(encodeResults(people, assignments))
+    expect(decoded).not.toBeNull()
+    expect(decoded?.themeId).toBeUndefined()
+  })
+
+  it('carries the theme into a built link', () => {
+    const result = buildResultsLink('https://x.test/', people, assignments, 'game-show')
+    expect(result.kind).toBe('link')
+    if (result.kind === 'link') {
+      const fragment = result.url.split('#/results/')[1]
+      expect(decodeResults(fragment)?.themeId).toBe('game-show')
+    }
+  })
+})

@@ -3,7 +3,7 @@ import type { Timers, Transport } from './transport'
 
 export const RECONNECT_MS = 3000
 
-export type ViewerStatus = 'connecting' | 'connected' | 'host-lost' | 'removed'
+export type ViewerStatus = 'connecting' | 'connected' | 'host-lost' | 'removed' | 'full'
 
 export interface ViewerSession {
   status(): ViewerStatus
@@ -28,8 +28,10 @@ export function joinSession(connect: () => Promise<Transport>, name: string, dep
     statusListeners.forEach((cb) => cb(status))
   }
 
+  const finished = () => left || status === 'removed' || status === 'full'
+
   const scheduleRetry = () => {
-    if (left || status === 'removed') return
+    if (finished()) return
     retryTimer = deps.setTimer(() => void attempt(), RECONNECT_MS)
   }
 
@@ -52,13 +54,16 @@ export function joinSession(connect: () => Promise<Transport>, name: string, dep
         last = { state: msg.state, offsetMs: msg.offsetMs }
         setStatus('connected')
         stateListeners.forEach((cb) => cb(msg.state, msg.offsetMs))
-      } else if (msg.t === 'bye') {
-        setStatus('removed')
+      } else if (msg.t === 'bye' || msg.t === 'full') {
+        setStatus(msg.t === 'bye' ? 'removed' : 'full')
+        next.close()
       }
     })
     next.onPeerLeave(() => {
-      if (status === 'removed' || left) return
+      if (finished()) return
       setStatus('host-lost')
+      // This connection is dead; release it so reconnecting does not leave one open each time.
+      next.close()
       scheduleRetry()
     })
     setStatus('connected')

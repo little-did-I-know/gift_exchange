@@ -50,7 +50,7 @@ export function createSessionView(root: HTMLElement, options: ViewOptions): Sess
         if (next === 'lobby') {
           stopLobby = (options.lobby as NonNullable<ViewOptions['lobby']>)(root)
         } else if (next === 'finale') {
-          renderFinale(root, state.people, state.assignments, options.baseUrl)
+          renderFinale(root, state.people, state.assignments, options.baseUrl, state.themeId)
         } else {
           const stageRoot = el('div')
           controls = el('div', { class: 'stage-controls' })

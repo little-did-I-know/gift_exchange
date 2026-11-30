@@ -34,3 +34,19 @@ describe('parseWireMessage', () => {
     expect(parseWireMessage({ t: 'state', state: { phase: 'lobby' }, offsetMs: 'x' })).toBeNull()
   })
 })
+
+describe('parseWireMessage display names', () => {
+  it('strips control and text-direction override characters', () => {
+    expect(parseWireMessage({ t: 'hello', name: 'A\u202Eevil\u0007\u2066x' })).toEqual({ t: 'hello', name: 'Aevilx' })
+  })
+
+  it('keeps joined emoji intact and never cuts one in half', () => {
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'
+    const msg = parseWireMessage({ t: 'hello', name: family.repeat(60) })
+    expect(msg && msg.t === 'hello' && msg.name).toBe(family.repeat(MAX_DISPLAY_NAME_LENGTH))
+  })
+
+  it('accepts a full message', () => {
+    expect(parseWireMessage({ t: 'full' })).toEqual({ t: 'full' })
+  })
+})
