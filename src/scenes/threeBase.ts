@@ -190,6 +190,13 @@ export abstract class ThreeScene implements Scene {
     this.composer.addPass(this.finishPass)
   }
 
+  /** How dark the frame edges get and how much film grain shows; light scenes want a gentler vignette. */
+  protected setFinish(vignette: number, grain: number): void {
+    if (!this.finishPass) return
+    this.finishPass.uniforms.vignette.value = vignette
+    this.finishPass.uniforms.grain.value = grain
+  }
+
   /** Shadow-casting light with a map sized for the device. */
   protected configureShadow(light: THREE.DirectionalLight | THREE.SpotLight | THREE.PointLight, extent = 6): void {
     light.castShadow = true
