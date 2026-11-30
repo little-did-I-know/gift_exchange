@@ -1,7 +1,7 @@
 import * as CANNON from 'cannon-es'
 import * as THREE from 'three'
 import type { Theme } from '../themes/themes'
-import { backdropTexture, noiseTexture } from './materials'
+import { backdropTexture, noiseTexture, shade } from './materials'
 import { registerScene } from './scene'
 import { paintTexture } from './sprites'
 import { drawNameTexture } from './textTexture'
@@ -64,7 +64,7 @@ export class BallMachineScene extends ThreeScene {
     const light = new THREE.Color(colors.bg).getHSL({ h: 0, s: 0, l: 0 }).l > 0.6
     this.camera.position.set(0, 2.0, 10.2)
     this.camera.lookAt(0, 0.9, 0)
-    this.scene.environmentIntensity = light ? 0.9 : 0.4
+    this.scene.environmentIntensity = light ? 0.45 : 0.4
     this.renderer.toneMappingExposure = light ? 0.95 : 1.0
     this.setFinish(light ? 0.2 : 0.5, 0.035)
     if (this.bloom) {
@@ -74,13 +74,13 @@ export class BallMachineScene extends ThreeScene {
 
     const backdrop = new THREE.Mesh(
       new THREE.SphereGeometry(60, 32, 16),
-      new THREE.MeshBasicMaterial({ map: backdropTexture(colors.bg, colors.bgDeep, colors.accent), side: THREE.BackSide, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ map: backdropTexture(shade(colors.bg, light ? 0.55 : 1), shade(colors.bgDeep, light ? 0.55 : 1), colors.accent), side: THREE.BackSide, toneMapped: false }),
     )
     backdrop.position.y = 10
     this.scene.add(backdrop)
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, new THREE.Color(colors.bgDeep), light ? 0.7 : 0.22))
-    const key = new THREE.SpotLight(new THREE.Color('#fff3e0'), light ? 420 : 520, 50, 0.55, 0.8, 2)
+    this.scene.add(new THREE.HemisphereLight(0xffffff, new THREE.Color(colors.bgDeep), light ? 0.25 : 0.22))
+    const key = new THREE.SpotLight(new THREE.Color('#fff3e0'), light ? 300 : 520, 50, 0.55, 0.8, 2)
     key.position.set(-5, 10, 7)
     key.target.position.set(0, 0.6, 0)
     this.scene.add(key, key.target)
@@ -92,7 +92,7 @@ export class BallMachineScene extends ThreeScene {
     const stage = new THREE.Mesh(
       new THREE.CylinderGeometry(5.5, 5.7, 0.3, 64),
       new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color(colors.bg).multiplyScalar(light ? 0.9 : 0.35),
+        color: new THREE.Color(colors.bg).multiplyScalar(light ? 0.5 : 0.35),
         roughness: 0.28,
         clearcoat: 1,
         clearcoatRoughness: 0.12,

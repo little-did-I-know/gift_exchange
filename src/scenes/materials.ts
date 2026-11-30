@@ -137,3 +137,8 @@ export function brickMap(seed: number, repeat: [number, number]): THREE.CanvasTe
     { repeat },
   )
 }
+
+/** A darker (or lighter) copy of a CSS colour; light themes use it so pale surfaces don't blow out under studio lighting. */
+export function shade(hex: string, factor: number): string {
+  return new THREE.Color(hex).multiplyScalar(factor).getStyle()
+}

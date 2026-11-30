@@ -1,7 +1,7 @@
 import * as CANNON from 'cannon-es'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { backdropTexture, noiseTexture, paperTexture } from './materials'
+import { backdropTexture, noiseTexture, paperTexture, shade } from './materials'
 import { drawNameTexture } from './textTexture'
 import { ThreeScene, clamp01, easeInOut, easeOut, span } from './threeBase'
 import { registerScene } from './scene'
@@ -23,10 +23,11 @@ export class HatScene extends ThreeScene {
   protected build(): void {
     const { colors } = this.theme
     const light = this.isLightTheme()
+    const backdropK = light ? 0.55 : 1
     this.camera.position.set(0, 4.6, 8.4)
     this.camera.lookAt(0, 1.4, 0)
-    this.scene.environmentIntensity = light ? 0.9 : 0.4
-    this.renderer.toneMappingExposure = light ? 1.0 : 1.0
+    this.scene.environmentIntensity = light ? 0.4 : 0.4
+    this.renderer.toneMappingExposure = 1.0
     if (this.bloom) {
       this.bloom.threshold = 1.0
       this.bloom.strength = light ? 0.12 : 0.3
@@ -34,13 +35,13 @@ export class HatScene extends ThreeScene {
 
     const backdrop = new THREE.Mesh(
       new THREE.SphereGeometry(60, 32, 16),
-      new THREE.MeshBasicMaterial({ map: backdropTexture(colors.bg, colors.bgDeep, colors.accent), side: THREE.BackSide, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ map: backdropTexture(shade(colors.bg, backdropK), shade(colors.bgDeep, backdropK), colors.accent), side: THREE.BackSide, toneMapped: false }),
     )
     backdrop.position.y = 10
     this.scene.add(backdrop)
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, new THREE.Color(colors.bg), light ? 0.8 : 0.18))
-    const key = new THREE.SpotLight(new THREE.Color(light ? '#ffffff' : '#fff0dc'), light ? 330 : 300, 40, 0.5, 0.85, 2)
+    this.scene.add(new THREE.HemisphereLight(0xffffff, new THREE.Color(colors.bg), light ? 0.3 : 0.18))
+    const key = new THREE.SpotLight(new THREE.Color(light ? '#ffffff' : '#fff0dc'), light ? 190 : 300, 40, 0.5, 0.85, 2)
     key.position.set(-4.5, 9, 5.5)
     key.target.position.set(0, 1.2, 0)
     this.scene.add(key, key.target)
@@ -52,7 +53,7 @@ export class HatScene extends ThreeScene {
     const cloth = new THREE.Mesh(
       new THREE.CircleGeometry(14, 64),
       new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color(colors.bg),
+        color: new THREE.Color(colors.bg).multiplyScalar(light ? 0.6 : 1),
         roughness: 0.92,
         bumpMap: noiseTexture(256, 4, 11, [6, 6]),
         bumpScale: 0.6,
