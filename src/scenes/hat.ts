@@ -1,16 +1,19 @@
 import * as CANNON from 'cannon-es'
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { backdropTexture, noiseTexture, paperTexture } from './materials'
 import { drawNameTexture } from './textTexture'
 import { ThreeScene, clamp01, easeInOut, easeOut, span } from './threeBase'
 import { registerScene } from './scene'
 
 const HAT_RADIUS = 1.5
-const HAT_HEIGHT = 1.2
+const HAT_HEIGHT = 1.35
 const SLIP_COUNT = 18
 const WALL_SEGMENTS = 14
 const FLUTTER_EVERY_SEC = 0.5
+const BRIM_RADIUS = 2.45
 
-/** Paper slips shuffle in a top hat; the chosen one is lifted out and unfolds to show the name. */
+/** Paper slips shuffle in a felt top hat; the chosen one is lifted out and unfolds to show the name. */
 export class HatScene extends ThreeScene {
   private readonly world = new CANNON.World({ gravity: new CANNON.Vec3(0, -20, 0) })
   private readonly slips: { body: CANNON.Body; mesh: THREE.Mesh }[] = []
@@ -19,55 +22,119 @@ export class HatScene extends ThreeScene {
 
   protected build(): void {
     const { colors } = this.theme
-    this.camera.position.set(0, 2.6, 7)
-    this.camera.lookAt(0, 1.3, 0)
+    const light = this.isLightTheme()
+    this.camera.position.set(0, 4.6, 8.4)
+    this.camera.lookAt(0, 1.4, 0)
+    this.scene.environmentIntensity = light ? 0.9 : 0.4
+    this.renderer.toneMappingExposure = light ? 1.0 : 1.0
+    if (this.bloom) {
+      this.bloom.threshold = 1.0
+      this.bloom.strength = light ? 0.12 : 0.3
+    }
 
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.7))
-    const key = new THREE.PointLight(new THREE.Color(colors.accent), 90, 40)
-    key.position.set(3, 6, 5)
-    this.scene.add(key)
-
-    const table = new THREE.Mesh(
-      new THREE.CircleGeometry(9, 48),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color(colors.bg), roughness: 0.9 }),
+    const backdrop = new THREE.Mesh(
+      new THREE.SphereGeometry(60, 32, 16),
+      new THREE.MeshBasicMaterial({ map: backdropTexture(colors.bg, colors.bgDeep, colors.accent), side: THREE.BackSide, toneMapped: false }),
     )
-    table.rotation.x = -Math.PI / 2
-    this.scene.add(table)
+    backdrop.position.y = 10
+    this.scene.add(backdrop)
+
+    this.scene.add(new THREE.HemisphereLight(0xffffff, new THREE.Color(colors.bg), light ? 0.8 : 0.18))
+    const key = new THREE.SpotLight(new THREE.Color(light ? '#ffffff' : '#fff0dc'), light ? 330 : 300, 40, 0.5, 0.85, 2)
+    key.position.set(-4.5, 9, 5.5)
+    key.target.position.set(0, 1.2, 0)
+    this.scene.add(key, key.target)
+    this.configureShadow(key)
+    const rim = new THREE.DirectionalLight(new THREE.Color(colors.accent), light ? 0.3 : 0.9)
+    rim.position.set(5, 5, -6)
+    this.scene.add(rim)
+
+    const cloth = new THREE.Mesh(
+      new THREE.CircleGeometry(14, 64),
+      new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(colors.bg),
+        roughness: 0.92,
+        bumpMap: noiseTexture(256, 4, 11, [6, 6]),
+        bumpScale: 0.6,
+        sheen: 1,
+        sheenColor: new THREE.Color(colors.accent).multiplyScalar(0.1),
+        sheenRoughness: 0.6,
+      }),
+    )
+    cloth.rotation.x = -Math.PI / 2
+    cloth.receiveShadow = true
+    this.scene.add(cloth)
 
     this.scene.add(this.makeHat())
     this.buildPhysics()
     if (this.theme.id === 'holiday') this.addSnow()
   }
 
+  private isLightTheme(): boolean {
+    return new THREE.Color(this.theme.colors.bg).getHSL({ h: 0, s: 0, l: 0 }).l > 0.6
+  }
+
   private makeHat(): THREE.Group {
     const group = new THREE.Group()
-    const profile = [
-      new THREE.Vector2(2.3, 0),
-      new THREE.Vector2(2.3, 0.07),
-      new THREE.Vector2(HAT_RADIUS + 0.1, 0.07),
-      new THREE.Vector2(HAT_RADIUS + 0.1, HAT_HEIGHT),
-      new THREE.Vector2(HAT_RADIUS, HAT_HEIGHT),
-      new THREE.Vector2(HAT_RADIUS, 0.1),
-      new THREE.Vector2(0, 0.1),
-    ]
-    const hat = new THREE.Mesh(
-      new THREE.LatheGeometry(profile, 48),
-      new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.45, side: THREE.DoubleSide }),
-    )
+    const profile: THREE.Vector2[] = []
+    // Brim: flat out to the edge, then a gentle roll upward, like a real top hat.
+    profile.push(new THREE.Vector2(HAT_RADIUS + 0.02, 0.1))
+    profile.push(new THREE.Vector2(2.0, 0.06))
+    profile.push(new THREE.Vector2(BRIM_RADIUS - 0.12, 0.08))
+    for (let i = 0; i <= 8; i++) {
+      const a = (i / 8) * Math.PI
+      profile.push(new THREE.Vector2(BRIM_RADIUS - 0.12 + Math.sin(a) * 0.12, 0.08 + (1 - Math.cos(a)) * 0.06 + (i / 8) * 0.07))
+    }
+    profile.push(new THREE.Vector2(2.0, 0.24))
+    profile.push(new THREE.Vector2(HAT_RADIUS + 0.12, 0.18))
+    // Crown: slightly flared, with a rounded top rim you can see into.
+    profile.push(new THREE.Vector2(HAT_RADIUS + 0.1, 0.5))
+    profile.push(new THREE.Vector2(HAT_RADIUS + 0.05, HAT_HEIGHT - 0.1))
+    profile.push(new THREE.Vector2(HAT_RADIUS + 0.04, HAT_HEIGHT - 0.03))
+    profile.push(new THREE.Vector2(HAT_RADIUS + 0.0, HAT_HEIGHT + 0.0))
+    profile.push(new THREE.Vector2(HAT_RADIUS - 0.04, HAT_HEIGHT - 0.03))
+    profile.push(new THREE.Vector2(HAT_RADIUS - 0.06, HAT_HEIGHT - 0.1))
+    profile.push(new THREE.Vector2(HAT_RADIUS - 0.08, 0.2))
+    profile.push(new THREE.Vector2(0.001, 0.2))
+
+    const felt = new THREE.MeshPhysicalMaterial({
+      color: 0x0e0e10,
+      roughness: 0.82,
+      sheen: 1,
+      sheenColor: new THREE.Color(0x2e2e36),
+      sheenRoughness: 0.45,
+      bumpMap: noiseTexture(256, 2, 3, [10, 4]),
+      bumpScale: 0.35,
+      side: THREE.DoubleSide,
+    })
+    const hat = new THREE.Mesh(new THREE.LatheGeometry(profile, 96), felt)
+    hat.castShadow = true
+    hat.receiveShadow = true
     group.add(hat)
+
+    const bandColor = new THREE.Color(this.theme.colors.danger)
     const band = new THREE.Mesh(
-      new THREE.CylinderGeometry(HAT_RADIUS + 0.12, HAT_RADIUS + 0.12, 0.3, 48, 1, true),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color(this.theme.colors.danger), roughness: 0.6 }),
+      new THREE.CylinderGeometry(HAT_RADIUS + 0.115, HAT_RADIUS + 0.135, 0.34, 96, 1, true),
+      new THREE.MeshPhysicalMaterial({ color: bandColor, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.3 }),
     )
-    band.position.y = 0.35
+    band.position.y = 0.48
+    band.castShadow = true
     group.add(band)
+
+    const gold = new THREE.MeshStandardMaterial({ color: new THREE.Color(this.theme.colors.accent), metalness: 1, roughness: 0.22 })
+    const buckleOuter = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.42, 0.06, 3, 0.03), gold)
+    const buckleInner = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.26, 0.08, 3, 0.02), new THREE.MeshStandardMaterial({ color: bandColor, roughness: 0.4 }))
+    const buckle = new THREE.Group()
+    buckle.add(buckleOuter, buckleInner)
+    buckle.position.set(0, 0.48, HAT_RADIUS + 0.17)
+    group.add(buckle)
     return group
   }
 
   private buildPhysics(): void {
     const floor = new CANNON.Body({ mass: 0, shape: new CANNON.Plane() })
     floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0)
-    floor.position.y = 0.1
+    floor.position.y = 0.25
     this.world.addBody(floor)
 
     const segment = (2 * Math.PI * HAT_RADIUS) / WALL_SEGMENTS
@@ -80,15 +147,27 @@ export class HatScene extends ThreeScene {
       this.world.addBody(wall)
     }
 
-    const paper = new THREE.MeshStandardMaterial({ color: new THREE.Color(this.theme.colors.paper), side: THREE.DoubleSide })
+    // Each slip is a slightly curled sheet, so they catch the light at different angles as they tumble.
+    const geometry = new THREE.PlaneGeometry(0.6, 0.4, 8, 1)
+    const position = geometry.getAttribute('position')
+    for (let i = 0; i < position.count; i++) position.setZ(i, position.getX(i) ** 2 * 0.9)
+    geometry.computeVertexNormals()
+    const paper = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(this.theme.colors.paper),
+      map: paperTexture(this.theme.colors.paper, this.theme.colors.ink, 5, true),
+      roughness: 0.85,
+      side: THREE.DoubleSide,
+    })
     for (let i = 0; i < SLIP_COUNT; i++) {
       const body = new CANNON.Body({ mass: 0.1, shape: new CANNON.Box(new CANNON.Vec3(0.3, 0.02, 0.2)) })
-      body.position.set((Math.random() - 0.5) * 1.4, 0.4 + i * 0.12, (Math.random() - 0.5) * 1.4)
+      body.position.set((Math.random() - 0.5) * 1.4, 0.5 + i * 0.12, (Math.random() - 0.5) * 1.4)
       body.quaternion.setFromEuler(Math.random() * 3, Math.random() * 3, Math.random() * 3)
       body.linearDamping = 0.2
       body.angularDamping = 0.3
       this.world.addBody(body)
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 0.4), paper)
+      const mesh = new THREE.Mesh(geometry, paper)
+      mesh.castShadow = true
+      mesh.receiveShadow = true
       this.scene.add(mesh)
       this.slips.push({ body, mesh })
     }
@@ -97,10 +176,14 @@ export class HatScene extends ThreeScene {
   protected onRevealStart(_giver: string, receiver: string): void {
     const texture = new THREE.CanvasTexture(drawNameTexture(receiver, this.theme))
     texture.colorSpace = THREE.SRGBColorSpace
-    const edge = new THREE.MeshStandardMaterial({ color: new THREE.Color(this.theme.colors.paper) })
-    const face = new THREE.MeshStandardMaterial({ map: texture })
-    // BoxGeometry face order: +x, -x, +y, -y, +z, -z. The name goes on +z, which faces the camera.
-    this.chosen = new THREE.Mesh(new THREE.BoxGeometry(1, 0.625, 0.03), [edge, edge, edge, edge, face, face])
+    texture.anisotropy = 8
+    const material = new THREE.MeshStandardMaterial({
+      map: texture,
+      color: 0x8c8c8c,
+      roughness: 0.85,
+    })
+    this.chosen = new THREE.Mesh(new RoundedBoxGeometry(1, 0.625, 0.03, 3, 0.012), material)
+    this.chosen.castShadow = true
     this.chosen.visible = false
     this.scene.add(this.chosen)
   }
@@ -109,10 +192,9 @@ export class HatScene extends ThreeScene {
     if (!this.chosen) return
     this.scene.remove(this.chosen)
     this.chosen.geometry.dispose()
-    for (const material of this.chosen.material as THREE.MeshStandardMaterial[]) {
-      material.map?.dispose()
-      material.dispose()
-    }
+    const material = this.chosen.material as THREE.MeshStandardMaterial
+    material.map?.dispose()
+    material.dispose()
     this.chosen = null
   }
 
@@ -140,20 +222,19 @@ export class HatScene extends ThreeScene {
     chosen.visible = t > 1500
     const rise = easeInOut(span(t, 1500, 4000))
     const settle = easeOut(span(t, 4000, 6000))
-    chosen.position.set(0, 1.3 + rise * 0.9 + settle * 0.1, rise * 0.6 + settle * 1.6)
+    chosen.position.set(0, 1.5 + rise * 1.1 + settle * 0.2, rise * 0.5 + settle * 1.9)
     chosen.rotation.set(
       (1 - settle) * -0.9 + Math.sin(t / 220) * 0.12 * (1 - settle),
       (1 - settle) * 2.2,
       (1 - settle) * 0.5,
     )
     const unfold = easeOut(span(t, 6000, 7500))
-    const grow = 0.5 + settle * 0.5 + unfold * 0.8
+    const grow = 0.5 + settle * 0.5 + unfold * 0.75
     chosen.scale.set(grow, grow * (0.15 + 0.85 * unfold), 1)
     const fade = clamp01(1 - span(t, 8500, 9000))
-    for (const material of chosen.material as THREE.MeshStandardMaterial[]) {
-      material.transparent = true
-      material.opacity = fade
-    }
+    const material = chosen.material as THREE.MeshStandardMaterial
+    material.transparent = true
+    material.opacity = fade
   }
 }
 
