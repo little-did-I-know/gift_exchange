@@ -30,6 +30,9 @@ export function createStage(root: HTMLElement): Stage {
   let sceneKey = ''
   let lastStep = -1
   let lastOffset = 0
+  /** Changes whenever a reveal starts or is abandoned, so a finished old reveal cannot mark a new one as done. */
+  let revealToken = 0
+  let answerShown = false
 
   const ensureScene = (state: SessionState) => {
     const key = `${state.themeId}/${state.sceneId}`
@@ -41,11 +44,19 @@ export function createStage(root: HTMLElement): Stage {
     scene.mount(canvas, theme)
     sceneKey = key
     lastStep = -1
+    revealToken++
+    answerShown = false
     return scene
   }
 
   const nameOf = (state: SessionState, id: string) => state.people.find((p) => p.id === id)?.name ?? '?'
 
+  /** The caption keeps naming the receiver after the animation ends, until the step is over. */
+  const showCaption = (giver: string, receiver: string | null) => {
+    clear(caption)
+    if (receiver === null) caption.append(`${giver} is buying for\u2026`)
+    else caption.append(`${giver} is buying for `, el('strong', {}, receiver))
+  }
   return {
     update(state, offsetMs) {
       const active = ensureScene(state)
@@ -57,15 +68,25 @@ export function createStage(root: HTMLElement): Stage {
         caption.textContent = state.phase === 'lobby' ? 'Waiting for the host to start\u2026' : 'All done!'
         active.showIdle()
         lastStep = -1
+        revealToken++
+        answerShown = false
       } else {
         const current = state.assignments[state.stepIndex]
-        caption.textContent = `${nameOf(state, current.giverId)} is buying for\u2026`
+        const giver = nameOf(state, current.giverId)
+        const receiver = nameOf(state, current.receiverId)
         const restarted = offsetMs + RESTART_TOLERANCE_MS < lastOffset
         lastOffset = offsetMs
         if (state.stepIndex !== lastStep || restarted) {
           lastStep = state.stepIndex
-          void active.reveal(nameOf(state, current.giverId), nameOf(state, current.receiverId), offsetMs)
+          answerShown = false
+          const token = ++revealToken
+          void active.reveal(giver, receiver, offsetMs).then(() => {
+            if (token !== revealToken) return
+            answerShown = true
+            showCaption(giver, receiver)
+          })
         }
+        showCaption(giver, answerShown ? receiver : null)
       }
 
       clear(revealed)
@@ -75,6 +96,7 @@ export function createStage(root: HTMLElement): Stage {
       }
     },
     dispose() {
+      revealToken++
       scene?.dispose()
       scene = null
       clear(root)

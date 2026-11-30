@@ -97,3 +97,46 @@ describe('stage after a host refresh', () => {
     spy.mockRestore()
   })
 })
+describe('stage caption after the reveal', () => {
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+  const caption = (root: HTMLElement) => root.querySelector('[data-role="caption"]')!.textContent ?? ''
+
+  it('keeps the answer on screen once the reveal has finished', async () => {
+    const { root, stage } = mount()
+    stage.update(live({ stepIndex: 0 }), 0)
+    await flush()
+    expect(caption(root)).toBe('<i>Ann</i> is buying for Ben')
+    expect(root.querySelector('[data-role="caption"] i')).toBeNull()
+  })
+
+  it('still shows the answer when another update arrives late in the same step', async () => {
+    const { root, stage } = mount()
+    stage.update(live({ stepIndex: 1 }), 0)
+    await flush()
+    stage.update(live({ stepIndex: 1, viewers: [{ id: 'v1', name: 'Sam' }] }), 10500)
+    expect(caption(root)).toBe('Ben is buying for Cy')
+  })
+
+  it('hides the answer while the reveal is still playing', () => {
+    const { root, stage } = mount()
+    stage.update(live({ stepIndex: 1 }), 0)
+    expect(caption(root)).toBe('Ben is buying for\u2026')
+  })
+
+  it('hides the answer again when the host replays the step from the start', async () => {
+    const { root, stage } = mount()
+    stage.update(live({ stepIndex: 1 }), 6000)
+    await flush()
+    expect(caption(root)).toBe('Ben is buying for Cy')
+    stage.update(live({ stepIndex: 1, paused: true, pausedElapsedMs: 0 }), 0)
+    expect(caption(root)).toBe('Ben is buying for\u2026')
+  })
+
+  it('starts the next step without the previous answer', async () => {
+    const { root, stage } = mount()
+    stage.update(live({ stepIndex: 0 }), 0)
+    await flush()
+    stage.update(live({ stepIndex: 1 }), 0)
+    expect(caption(root)).toBe('Ben is buying for\u2026')
+  })
+})

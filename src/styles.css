@@ -75,3 +75,5 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+.stage-caption strong { color: var(--accent); font-size: 1.15em; }
