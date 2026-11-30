@@ -61,6 +61,8 @@ export abstract class ThreeScene implements Scene {
     if (this.revealT >= 0) this.endReveal()
     this.onRevealStart(giver, receiver)
     this.revealT = Math.max(0, startOffsetMs)
+    // Pose the set now: while paused tick() is skipped, and a late joiner would see an empty stage.
+    this.tick(0, this.revealT)
     return new Promise((resolve) => {
       this.finish = resolve
     })

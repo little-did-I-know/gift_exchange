@@ -79,9 +79,9 @@ export function createHostSession(transport: Transport, initial: SessionState, d
     publish()
   }
 
-  if (deps.restored && state.phase === 'live' && !state.paused) {
-    const latest = state.stepStartedAt + STEP_DURATION_MS - 1000
-    state = reduce(state, { type: 'pause', now: Math.min(deps.now(), latest) })
+  if (deps.restored && state.phase === 'live') {
+    // The page was closed, so how far into the step we were is unknown. Replay this step from its start.
+    state = { ...state, paused: true, pausedElapsedMs: 0 }
   }
 
   transport.onMessage((from, msg) => {

@@ -8,6 +8,9 @@ import type { SessionState } from '../session/state'
 import { applyTheme, getTheme } from '../themes/themes'
 import { clear, el } from './dom'
 
+/** If the shown time jumps back by more than this, the host restarted the step and the reveal must replay. */
+const RESTART_TOLERANCE_MS = 1000
+
 export interface Stage {
   /** Show the state. offsetMs is how far into the current step it already is. */
   update(state: SessionState, offsetMs: number): void
@@ -26,6 +29,7 @@ export function createStage(root: HTMLElement): Stage {
   let scene: Scene | null = null
   let sceneKey = ''
   let lastStep = -1
+  let lastOffset = 0
 
   const ensureScene = (state: SessionState) => {
     const key = `${state.themeId}/${state.sceneId}`
@@ -56,7 +60,9 @@ export function createStage(root: HTMLElement): Stage {
       } else {
         const current = state.assignments[state.stepIndex]
         caption.textContent = `${nameOf(state, current.giverId)} is buying for\u2026`
-        if (state.stepIndex !== lastStep) {
+        const restarted = offsetMs + RESTART_TOLERANCE_MS < lastOffset
+        lastOffset = offsetMs
+        if (state.stepIndex !== lastStep || restarted) {
           lastStep = state.stepIndex
           void active.reveal(nameOf(state, current.giverId), nameOf(state, current.receiverId), offsetMs)
         }

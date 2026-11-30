@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import { Fallback2dScene } from '../scenes/fallback2d'
 import { createStage } from './stage'
 import type { SessionState } from '../session/state'
 
@@ -72,5 +73,27 @@ describe('stage', () => {
     stage.update(live(), 0)
     stage.dispose()
     expect(root.childElementCount).toBe(0)
+  })
+})
+
+describe('stage after a host refresh', () => {
+  it('replays the reveal when the host restarts the same step from the beginning', () => {
+    const spy = vi.spyOn(Fallback2dScene.prototype, 'reveal')
+    const { stage } = mount()
+    stage.update(live({ stepIndex: 1 }), 6000)
+    expect(spy).toHaveBeenCalledTimes(1)
+    stage.update(live({ stepIndex: 1, paused: true, pausedElapsedMs: 0 }), 0)
+    expect(spy).toHaveBeenCalledTimes(2)
+    expect(spy).toHaveBeenLastCalledWith('Ben', 'Cy', 0)
+    spy.mockRestore()
+  })
+
+  it('does not replay when the same step is shown again at a later time', () => {
+    const spy = vi.spyOn(Fallback2dScene.prototype, 'reveal')
+    const { stage } = mount()
+    stage.update(live({ stepIndex: 0 }), 1000)
+    stage.update(live({ stepIndex: 0 }), 4000)
+    expect(spy).toHaveBeenCalledTimes(1)
+    spy.mockRestore()
   })
 })

@@ -180,3 +180,28 @@ describe('host and viewer sessions', () => {
     expect(loadSavedHost(store)).toBeNull()
   })
 })
+
+describe('host refresh', () => {
+  it('restarts the running step from its beginning so its reveal can replay in full', async () => {
+    const { host, clock, store, net, hostTransport } = await setup()
+    host.start()
+    clock.advance(STEP_DURATION_MS + 8000)
+    expect(host.getState().stepIndex).toBe(1)
+
+    hostTransport.close()
+    const saved = loadSavedHost(store)!
+    const restored = createHostSession(net.createHost(saved.hostId), saved.state, {
+      ...clock,
+      store,
+      blocked: saved.blocked,
+      restored: true,
+    })
+    expect(restored.getState()).toMatchObject({ stepIndex: 1, paused: true, pausedElapsedMs: 0 })
+
+    restored.resume()
+    clock.advance(STEP_DURATION_MS - 1)
+    expect(restored.getState().stepIndex).toBe(1)
+    clock.advance(1)
+    expect(restored.getState().stepIndex).toBe(2)
+  })
+})
