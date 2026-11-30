@@ -6,8 +6,10 @@ import tempfile
 from pathlib import Path
 
 import bpy
-from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from render_common import bokeh_light, configure_render, frame_box, make_camera  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +37,32 @@ def material(name, color, roughness, metallic=0, grain=0):
         mat.node_tree.links.new(noise.outputs['Fac'], bump.inputs['Height'])
         mat.node_tree.links.new(bump.outputs['Normal'], shader.inputs['Normal'])
     return mat
+
+
+def lacquer(mat, coat=.6):
+    """A clear glossy layer, like printed gift wrap."""
+    shader = mat.node_tree.nodes.get('Principled BSDF')
+    shader.inputs['Coat Weight'].default_value = coat
+    shader.inputs['Coat Roughness'].default_value = .08
+
+
+def dotted(mat, dot_color, scale=6, radius=.11):
+    """Polka dots printed on the paper, laid out per face with a 2D Voronoi grid."""
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    shader = nodes.get('Principled BSDF')
+    base = tuple(shader.inputs['Base Color'].default_value)
+    coords = nodes.new('ShaderNodeTexCoord')
+    grid = nodes.new('ShaderNodeTexVoronoi')
+    grid.voronoi_dimensions = '2D'
+    grid.inputs['Scale'].default_value = scale
+    grid.inputs['Randomness'].default_value = 0
+    ramp = nodes.new('ShaderNodeValToRGB')
+    ramp.color_ramp.interpolation = 'EASE'
+    ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = radius, (*dot_color, 1)
+    ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = radius + .035, base
+    links.new(coords.outputs['UV'], grid.inputs['Vector'])
+    links.new(grid.outputs['Distance'], ramp.inputs['Fac'])
+    links.new(ramp.outputs['Color'], shader.inputs['Base Color'])
 
 
 def cube(name, position, dimensions, mat, bevel=0.025, parent=None):
@@ -87,7 +115,11 @@ inside = material('Cream paper lining', (.82, .61, .51), .63, grain=.16)
 satin = material('Champagne satin', (.83, .51, .23), .27, .35)
 satin.node_tree.nodes.get('Principled BSDF').inputs['Sheen Weight'].default_value = .35
 ivory = material('Ivory card stock', (.91, .83, .72), .55, grain=.13)
-surface = material('Lilac studio surface', (.30, .21, .37), .58)
+surface = material('Lilac studio surface', (.30, .21, .37), .34)
+lacquer(surface, .35)
+lacquer(paper, .7)
+dotted(paper, (.95, .78, .80))
+satin.node_tree.nodes.get('Principled BSDF').inputs['Anisotropic'].default_value = .55
 cube('Studio surface', (0, 0, -.13), (200, 200, .24), surface)
 
 box = group('Box pivot', (0, 0, 0))
@@ -154,13 +186,7 @@ for t, x, y, z, rx, ry, rz in [
 ]:
     pose(lid, t, (x, y, z), (rx, ry, rz))
 
-camera_data = bpy.data.cameras.new('Studio camera')
-camera_data.type, camera_data.ortho_scale = 'ORTHO', 7.2
-camera = bpy.data.objects.new('Studio camera', camera_data)
-scene.collection.objects.link(camera)
-camera.location = (0, -9, 4.35)
-aim(camera, (0, 0, 1.52))
-scene.camera = camera
+camera = make_camera(scene, 'Studio camera', (0, -8.1, 4.0), (0, 0, 1.6), 46, fstop=2.4)
 card = cube('Blank name card', (0, 0, .53), (2.62, .98, .034), ivory, .018)
 face_camera = tuple(camera.rotation_euler)
 for t, position, angle in [
@@ -173,7 +199,9 @@ for t, position, angle in [
     card.scale = (1, 1, 1) if 5.16 < t < 8.98 else (.62, .62, .62)
     card.keyframe_insert(data_path='scale', frame=round(t * FPS) + 1)
 
+gold_foil = material('Gold foil', (.9, .62, .22), .22, 1)
 palette = [
+    gold_foil,
     material('Raspberry paper', (.53, .024, .13), .45),
     material('Deep teal paper', (.013, .32, .32), .46),
     material('Marine blue paper', (.045, .16, .52), .46),
@@ -210,23 +238,22 @@ light('Cool fill softbox', (4, -1, 4.5), (.74, .82, 1), 400, 4)
 light('Rim softbox', (1, 3, 5), (1, .75, .86), 900, 3)
 scene.world = bpy.data.worlds.new('Studio ambience')
 scene.world.use_nodes = True
-scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = .30
-scene.render.engine = 'CYCLES'
-scene.cycles.samples = 4
-scene.cycles.use_denoising = True
-scene.render.resolution_x, scene.render.resolution_y = 640, 400
-scene.render.resolution_percentage = 100
-scene.render.fps = FPS
-scene.frame_start, scene.frame_end = 1, 9 * FPS
+background = scene.world.node_tree.nodes['Background']
+background.inputs['Color'].default_value = (.34, .25, .42, 1)
+background.inputs['Strength'].default_value = .65
+configure_render(scene, FPS, 9)
+for i in range(30):
+    pastel = random.choice([(1, .62, .78), (1, .82, .5), (.72, .62, 1), (.6, .88, 1), (1, .95, .85)])
+    light_x, light_z = random.uniform(-12, 12), random.uniform(1.0, 8)
+    bokeh_light(f'Party light {i + 1:02}', (light_x, 8 + random.uniform(-1, 2), light_z), random.uniform(.2, .5), pastel, random.uniform(1.2, 3))
 
 scene.frame_set(round(7.04 * FPS) + 1)
-center = world_to_camera_view(scene, camera, card.matrix_world @ Vector((0, 0, .017)))
-print(f'CARD_CENTER: {center.x:.5f}, {1 - center.y:.5f}', flush=True)
+print('NAME_AREA', frame_box(scene, camera, card, 1.31, .49, inset=(.86, .76)), flush=True)
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 if '--check' in args:
     check_time = float(args[args.index('--check') + 1]) if len(args) > 1 else 7.04
     scene.frame_set(round(check_time * FPS) + 1)
-    scene.cycles.samples = 12
+    scene.cycles.samples = 48
     scene.render.filepath = str(Path(tempfile.gettempdir()) / 'gift-box-check.png')
     bpy.ops.render.render(write_still=True)
 else:

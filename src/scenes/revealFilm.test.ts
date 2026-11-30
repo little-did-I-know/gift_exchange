@@ -67,7 +67,7 @@ describe('Blender reveal clips', () => {
     film.start('Sam Rivera')
     film.update(7500)
     expect(video.classList.contains('reveal-film-monochrome')).toBe(true)
-    expect(card.style.left).toBe('72.772%')
+    expect(card.style.left).toBe('71.453%')
     expect(card.hidden).toBe(false)
   })
 })

@@ -7,13 +7,16 @@ import tempfile
 from pathlib import Path
 
 import bpy
-from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from render_common import configure_render, frame_box, make_camera  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
 FPS = 24
 RNG = random.Random(92)
+LIFT = .45  # the crown is taller than the first version of the hat
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
@@ -45,7 +48,8 @@ def add_fibers(mat, scale, strength, distance):
 
 
 def wood_material():
-    mat = material('Waxed walnut', (.14, .062, .032), .46)
+    mat = material('Waxed walnut', (.14, .062, .032), .34)
+    mat.node_tree.nodes.get('Principled BSDF').inputs['Coat Weight'].default_value = .35
     nodes = mat.node_tree.nodes
     links = mat.node_tree.links
     coords = nodes.new('ShaderNodeTexCoord')
@@ -57,9 +61,9 @@ def wood_material():
     grain.inputs['Detail'].default_value = 3.5
     ramp = nodes.new('ShaderNodeValToRGB')
     ramp.color_ramp.elements[0].position = .20
-    ramp.color_ramp.elements[0].color = (.064, .025, .012, 1)
+    ramp.color_ramp.elements[0].color = (.028, .011, .006, 1)
     ramp.color_ramp.elements[1].position = .81
-    ramp.color_ramp.elements[1].color = (.23, .11, .048, 1)
+    ramp.color_ramp.elements[1].color = (.13, .055, .026, 1)
     links.new(coords.outputs['Object'], scale.inputs[0])
     links.new(scale.outputs['Vector'], grain.inputs['Vector'])
     links.new(grain.outputs['Fac'], ramp.inputs['Fac'])
@@ -127,27 +131,75 @@ def aim(obj, target):
     obj.rotation_euler = (Vector(target) - obj.location).to_track_quat('-Z', 'Y').to_euler()
 
 
-def softbox(name, location, target, color, power, size):
+def softbox(name, location, target, color, power, size, spread=180):
     data = bpy.data.lights.new(name, 'AREA')
     data.energy, data.color, data.shape, data.size = power, color, 'DISK', size
+    data.spread = math.radians(spread)
     obj = bpy.data.objects.new(name, data)
     scene.collection.objects.link(obj)
     obj.location = location
     aim(obj, target)
 
 
-felt = material('Forest green felt', (.017, .057, .037), .81, sheen=.54)
+felt = material('Forest green felt', (.010, .042, .026), .92, sheen=1)
 lining = material('Deep green lining', (.012, .032, .024), .74, sheen=.20)
 velvet = material('Burgundy ribbon', (.24, .028, .05), .41, sheen=.52)
 brass = material('Brushed brass', (.61, .33, .09), .32, metallic=.78)
 paper = material('Cream stationery', (.90, .82, .68), .68)
+felt_bsdf = felt.node_tree.nodes.get('Principled BSDF')
+felt_bsdf.inputs['Sheen Weight'].default_value = .55
+felt_bsdf.inputs['Sheen Roughness'].default_value = .55
+felt_bsdf.inputs['Sheen Tint'].default_value = (.10, .42, .22, 1)
 add_fibers(felt, 140, .35, .018)
+add_fibers(felt, 900, .5, .004)
 add_fibers(velvet, 180, .22, .010)
 add_fibers(paper, 132, .14, .007)
 
 block('Walnut tabletop', (0, 0, -.13), (28, 19, .25), wood_material(), bevel=.035)
-block('Green studio backdrop', (0, 4.4, 2.4), (30, .20, 9),
-      material('Green backdrop', (.027, .092, .063), .83), bevel=0)
+block('Green studio backdrop', (0, 4.4, 2.4), (40, .20, 14),
+      material('Green backdrop', (.020, .066, .046), .9), bevel=0)
+
+
+def bokeh_light(name, location, radius, color, power):
+    """A soft glowing orb: out-of-focus fairy lights behind the hat."""
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=radius, location=location, segments=24, ring_count=12)
+    orb = bpy.context.object
+    orb.name = name
+    for polygon in orb.data.polygons:
+        polygon.use_smooth = True
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    for node in list(nodes):
+        nodes.remove(node)
+    facing = nodes.new('ShaderNodeLayerWeight')
+    facing.inputs['Blend'].default_value = .5
+    falloff = nodes.new('ShaderNodeMath')
+    falloff.operation = 'POWER'
+    falloff.inputs[1].default_value = 3.2
+    invert = nodes.new('ShaderNodeMath')
+    invert.operation = 'SUBTRACT'
+    invert.inputs[0].default_value = 1
+    emission = nodes.new('ShaderNodeEmission')
+    emission.inputs['Color'].default_value = (*color, 1)
+    strength = nodes.new('ShaderNodeMath')
+    strength.operation = 'MULTIPLY'
+    strength.inputs[1].default_value = power
+    out = nodes.new('ShaderNodeOutputMaterial')
+    links.new(facing.outputs['Facing'], falloff.inputs[0])
+    links.new(falloff.outputs['Value'], invert.inputs[1])
+    links.new(invert.outputs['Value'], strength.inputs[0])
+    links.new(strength.outputs['Value'], emission.inputs['Strength'])
+    links.new(emission.outputs['Emission'], out.inputs['Surface'])
+    orb.data.materials.append(mat)
+    orb.visible_shadow = False
+    return orb
+
+
+for i in range(46):
+    warm = RNG.choice([(1, .62, .26), (1, .78, .45), (1, .34, .16), (.95, .9, .7), (.55, .9, .6)])
+    bokeh_light(f'Fairy light {i + 1:02}', (RNG.uniform(-13, 13), 3.7 + RNG.uniform(-.4, .3), RNG.uniform(3.0, 8.5)),
+                RNG.uniform(.14, .38), warm, RNG.uniform(5, 13))
 
 hat = group('Felt top hat')
 lathe('Rounded turned brim', [
@@ -156,13 +208,13 @@ lathe('Rounded turned brim', [
     (1.04, .146), (.84, .166),
 ], felt, hat)
 lathe('Open felt crown', [
-    (.98, .126), (.98, .27), (1.01, .63), (1.095, 1.23), (1.115, 1.36),
-    (1.105, 1.407), (1.075, 1.427), (1.033, 1.426), (1.009, 1.398),
-    (1.017, 1.351), (1.003, 1.205), (.933, .62), (.90, .165),
+    (.98, .126), (.98, .27), (.99, .9), (1.02, 1.6), (1.04, 1.78),
+    (1.03, 1.83), (1.00, 1.85), (.96, 1.84), (.94, 1.81),
+    (.95, 1.76), (.94, 1.55), (.90, .85), (.88, .165),
 ], felt, hat)
 lathe('Felt lining visible through the top', [
-    (.907, .17), (.934, .63), (1.004, 1.205), (1.015, 1.335), (1.002, 1.34),
-    (.993, 1.200), (.920, .63), (.892, .17),
+    (.887, .17), (.90, .85), (.94, 1.55), (.95, 1.76), (.94, 1.77),
+    (.93, 1.55), (.89, .85), (.872, .17),
 ], lining, hat)
 lathe('Burgundy grosgrain band', [
     (.985, .21), (1.006, .225), (1.017, .425), (1.007, .445), (.984, .428), (.976, .230),
@@ -189,20 +241,14 @@ for i in range(12):
     start = .78 + .157 * i
     x, y = RNG.uniform(-.35, .35), RNG.uniform(-.3, .3)
     drift = RNG.uniform(-.33, .33)
-    apex = RNG.uniform(1.50, 2.17)
-    pose(slip, start, (x, y, .64), (.30, .64, i))
-    pose(slip, start + .23, (x, y, 1.37), (.55, .46, i + .25))
+    apex = RNG.uniform(1.50, 2.17) + LIFT
+    pose(slip, start, (x, y, .64 + LIFT), (.30, .64, i))
+    pose(slip, start + .23, (x, y, 1.37 + LIFT), (.55, .46, i + .25))
     pose(slip, start + .49, (x + drift, y - .13, apex), (1.6, .9, i + .75))
-    pose(slip, start + .79, (x + drift * .68, y, 1.33), (2.75, 1.3, i + 1.6))
-    pose(slip, start + 1.04, (x + drift * .38, y, .46), (3.2, 1.5, i + 1.7))
+    pose(slip, start + .79, (x + drift * .68, y, 1.33 + LIFT), (2.75, 1.3, i + 1.6))
+    pose(slip, start + 1.04, (x + drift * .38, y, .46 + LIFT), (3.2, 1.5, i + 1.7))
 
-camera_data = bpy.data.cameras.new('Hat reveal camera')
-camera_data.type, camera_data.ortho_scale = 'ORTHO', 7.0
-camera = bpy.data.objects.new('Hat reveal camera', camera_data)
-scene.collection.objects.link(camera)
-camera.location = (0, -8.1, 4.00)
-aim(camera, (0, 0, 1.60))
-scene.camera = camera
+camera = make_camera(scene, 'Hat reveal camera', (0, -9.3, 3.7), (0, 0, 1.95), 38, fstop=2.0)
 
 chosen = group('Selected folded note')
 hinge_top = group('Upper paper wing hinge', chosen)
@@ -213,9 +259,9 @@ block('Lower paper panel', (0, -.145, 0), (2.72, .294, .015), paper, hinge_botto
 camera_pitch = camera.rotation_euler.x
 settled_location = (0, -.22, 2.78)
 for time, location, tilt, twist, roll in [
-    (0, (0, 0, .55), -.38, -.35, -.32),
-    (2.28, (0, 0, .55), -.38, -.35, -.32),
-    (3.08, (-.18, .01, 1.43), -.58, -.72, -.31),
+    (0, (0, 0, 1.0), -.38, -.35, -.32),
+    (2.28, (0, 0, 1.0), -.38, -.35, -.32),
+    (3.08, (-.18, .01, 1.75), -.58, -.72, -.31),
     (4.13, (.11, -.07, 2.32), -.27, .41, .20),
     (5.27, (-.05, -.19, 2.66), .07, -.15, -.075),
     (5.86, (0, -.23, 2.83), 0, .04, .018),
@@ -232,31 +278,24 @@ for time, angle in [(0, 3.0), (5.25, 3.0), (5.91, 1.67), (6.42, .16),
     pose(hinge_top, time, (0, .294, .002), (angle, 0, 0))
     pose(hinge_bottom, time, (0, -.294, .001), (-angle * .99, 0, 0))
 
-softbox('Warm window key', (-4.7, -3, 6.6), (0, 0, 1), (1, .77, .54), 870, 4.5)
-softbox('Soft camera fill', (3.9, -4.9, 4), (0, 0, 1), (.76, .91, .90), 330, 4)
-softbox('Amber rim', (1.8, 2.7, 4.8), (0, 0, 1.3), (1, .64, .32), 920, 3.7)
-softbox('Background wash', (-4, 2.2, 4), (0, 4.3, 2), (.49, .77, .65), 200, 4)
+softbox('Warm window key', (-4.7, -3, 6.6), (0, 0, 1), (1, .77, .54), 560, 4.5)
+softbox('Soft camera fill', (3.9, -4.9, 4), (0, 0, 1), (.76, .91, .90), 200, 4)
+softbox('Amber rim', (1.8, 2.7, 3.6), (0, 0, 1.0), (1, .64, .32), 760, 3.2, spread=70)
+softbox('Background wash', (-4, 1.2, 4.5), (0, 4.3, 2.5), (.49, .77, .65), 260, 7, spread=140)
 scene.world = bpy.data.worlds.new('Soft room ambience')
 scene.world.use_nodes = True
 scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = .28
 
-scene.render.engine = 'CYCLES'
-scene.cycles.samples = 4
-scene.cycles.use_denoising = True
-scene.render.resolution_x, scene.render.resolution_y = 640, 400
-scene.render.resolution_percentage = 100
-scene.render.fps = FPS
-scene.frame_start, scene.frame_end = 1, 9 * FPS
+configure_render(scene, FPS, 9)
 
 scene.frame_set(169)
-card_center = world_to_camera_view(scene, camera, chosen.matrix_world @ Vector((0, 0, .009)))
-print(f'CARD_CENTER {card_center.x:.5f} {1 - card_center.y:.5f}; PAPER_SIZE {2.72 / 7:.5f} {1.176 / (7 * 400 / 640):.5f}', flush=True)
+print('NAME_AREA', frame_box(scene, camera, chosen, 1.36, .588, inset=(.86, .78)), flush=True)
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 if '--check' in args:
     check_arg = args.index('--check') + 1
     time = float(args[check_arg]) if len(args) > check_arg else 7.0
     scene.frame_set(round(time * FPS) + 1)
-    scene.cycles.samples = 10
+    scene.cycles.samples = 48
     scene.render.filepath = str(Path(tempfile.gettempdir()) / f'hat-preview-{time:g}.png')
     bpy.ops.render.render(write_still=True)
 else:

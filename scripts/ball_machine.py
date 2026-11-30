@@ -6,8 +6,10 @@ import tempfile
 from pathlib import Path
 
 import bpy
-from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from render_common import bokeh_light, configure_render, frame_box, make_camera  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +19,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
 
-def material(name, color, roughness=.34, metallic=0, glow=0):
+def material(name, color, roughness=.34, metallic=0, glow=0, coat=0):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     mat.diffuse_color = (*color, 1)
@@ -27,6 +29,8 @@ def material(name, color, roughness=.34, metallic=0, glow=0):
     shader.inputs['Metallic'].default_value = metallic
     shader.inputs['Emission Color'].default_value = (*color, 1)
     shader.inputs['Emission Strength'].default_value = glow
+    shader.inputs['Coat Weight'].default_value = coat
+    shader.inputs['Coat Roughness'].default_value = .04
     return mat
 
 
@@ -121,15 +125,15 @@ dark = material('Black plum plastic', (.023, .007, .052), .38)
 gold = material('Brushed gold', (.79, .43, .055), .26, .65)
 yellow = material('Marquee lamps', (1, .58, .11), .23, glow=2.2)
 cyan = material('Globe edge light', (.19, .62, 1), .27, glow=.75)
-floor = material('Indigo studio floor', (.037, .013, .083), .5)
+floor = material('Indigo studio floor', (.030, .010, .070), .16, coat=.6)
 cream = material('Porcelain white', (.87, .82, .74), .36)
 card_stock = material('Ivory card stock', (.94, .87, .71), .52)
 ball_colors = [
-    material('Sun yellow', (.96, .54, .045), .25),
-    material('Tangerine', (.92, .17, .045), .28),
-    material('Hot pink', (.75, .05, .23), .27),
-    material('Electric blue', (.07, .36, .89), .24),
-    material('Turquoise', (.03, .66, .48), .26),
+    material('Sun yellow', (.96, .54, .045), .25, coat=1),
+    material('Tangerine', (.92, .17, .045), .28, coat=1),
+    material('Hot pink', (.75, .05, .23), .27, coat=1),
+    material('Electric blue', (.07, .36, .89), .24, coat=1),
+    material('Turquoise', (.03, .66, .48), .26, coat=1),
 ]
 
 box('Stage floor', (0, 0, -.13), (200, 200, .24), floor)
@@ -166,10 +170,12 @@ nodes = acrylic.node_tree.nodes
 links = acrylic.node_tree.links
 transparent = nodes.new('ShaderNodeBsdfTransparent')
 highlight = nodes.new('ShaderNodeBsdfGlossy')
-highlight.inputs['Color'].default_value = (.48, .67, 1, 1)
-highlight.inputs['Roughness'].default_value = .11
+highlight.inputs['Color'].default_value = (.75, .85, 1, 1)
+highlight.inputs['Roughness'].default_value = .03
 mix = nodes.new('ShaderNodeMixShader')
-mix.inputs[0].default_value = .052
+fresnel = nodes.new('ShaderNodeFresnel')
+fresnel.inputs['IOR'].default_value = 1.5
+links.new(fresnel.outputs[0], mix.inputs[0])
 links.new(transparent.outputs[0], mix.inputs[1])
 links.new(highlight.outputs[0], mix.inputs[2])
 links.new(mix.outputs[0], nodes.get('Material Output').inputs['Surface'])
@@ -257,13 +263,7 @@ pose(upper, 5.28, (.22, .08, .47), (.42, -.62, -.30))
 pose(upper, 5.79, (.49, .09, .015), (1.60, -.52, -.35))
 pose(upper, 5.96, (.52, .09, -.04), (1.78, -.52, -.34))
 
-camera_data = bpy.data.cameras.new('Studio camera')
-camera_data.type, camera_data.ortho_scale = 'ORTHO', 7.0
-camera = bpy.data.objects.new('Studio camera', camera_data)
-scene.collection.objects.link(camera)
-camera.location = (0, -11, 5.2)
-aim(camera, (.05, .0, 1.93))
-scene.camera = camera
+camera = make_camera(scene, 'Studio camera', (0, -10.2, 4.4), (.05, 0, 2.0), 46, fstop=2.2)
 
 card = box('Blank live-name card', (0, 0, 0), (2.64, .99, .046), card_stock, .026)
 card_angle = camera.rotation_euler.copy()
@@ -281,23 +281,23 @@ light('Arena lavender rim', (-2, 3, 6.0), (-.6, 0, 2.2), (.59, .31, 1), 1100, 3.
 light('Golden rim', (3.1, 1.8, 4.8), (1.5, 0, 1.5), (1, .65, .26), 520, 2.6)
 scene.world = bpy.data.worlds.new('Studio ambient light')
 scene.world.use_nodes = True
-scene.world.node_tree.nodes.get('Background').inputs['Strength'].default_value = .30
-scene.render.engine = 'CYCLES'
-scene.cycles.samples = 4
-scene.cycles.use_denoising = True
-scene.render.resolution_x, scene.render.resolution_y = 640, 400
-scene.render.resolution_percentage = 100
-scene.render.fps = FPS
-scene.frame_start, scene.frame_end = 1, 9 * FPS
+scene.world.node_tree.nodes.get('Background').inputs['Color'].default_value = (.045, .016, .11, 1)
+scene.world.node_tree.nodes.get('Background').inputs['Strength'].default_value = .55
+configure_render(scene, FPS, 9)
+for i in range(34):
+    light_x, light_z = rng.uniform(-14, 14), rng.uniform(1.5, 9)
+    if abs(light_x + 1) < 4.3 and light_z < 7:  # keep orbs from reading as extra balls behind the glass
+        light_z = rng.uniform(7.2, 9.5)
+    bokeh_light(f'Arena light {i + 1:02}', (light_x, 9 + rng.uniform(-1, 3), light_z),
+                rng.uniform(.18, .5), rng.choice([(.52, .22, 1), (1, .5, .08), (.12, .45, 1), (1, .14, .5)]), rng.uniform(2.5, 6))
 
 scene.frame_set(7 * FPS + 1)
-center = world_to_camera_view(scene, camera, card.matrix_world @ Vector((0, 0, .023)))
-print(f'CARD_CENTER: {center.x:.5f}, {1 - center.y:.5f}', flush=True)
+print('NAME_AREA', frame_box(scene, camera, card, 1.32, .495, inset=(.86, .76)), flush=True)
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 if '--check' in args:
     if len(args) == 2:
         scene.frame_set(round(float(args[1]) * FPS) + 1)
-    scene.cycles.samples = 12
+    scene.cycles.samples = 48
     scene.render.filepath = str(Path(tempfile.gettempdir()) / 'ball-machine-check.png')
     bpy.ops.render.render(write_still=True)
 else:

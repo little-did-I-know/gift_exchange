@@ -6,12 +6,12 @@ export const revealFilms: Record<SceneId, FilmOptions> = {
   'gift-box': {
     source: new URL('../assets/gift-box.mp4', import.meta.url).href,
     nameWindow: [7084, 8584],
-    nameArea: [50, 30.589, 30, 16.8],
+    nameArea: [50, 29.096, 36.5, 19.31],
   },
   hat: {
     source: new URL('../assets/hat.mp4', import.meta.url).href,
     nameWindow: [6958, 8583],
-    nameArea: [50, 25.568, 33.5, 21],
+    nameArea: [50, 35.592, 27.18, 17.05],
   },
   fireplace: {
     source: new URL('../assets/fireplace.mp4', import.meta.url).href,
@@ -22,6 +22,6 @@ export const revealFilms: Record<SceneId, FilmOptions> = {
   'ball-machine': {
     source: new URL('../assets/ball-machine.mp4', import.meta.url).href,
     nameWindow: [7042, 8583],
-    nameArea: [72.772, 43.261, 32.5, 17.2],
+    nameArea: [71.453, 43.872, 30.55, 16.2],
   },
 }

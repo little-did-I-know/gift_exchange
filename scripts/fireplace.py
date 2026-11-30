@@ -8,6 +8,9 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from render_common import configure_render, make_camera  # noqa: E402
+
 
 ROOT = Path(__file__).resolve().parents[1]
 FPS = 24
@@ -63,6 +66,14 @@ def cube(name, location, size, mat, bevel=.025):
     return obj
 
 
+def jitter_brick(obj):
+    """Hand-laid bricks are never perfectly square: nudge each one."""
+    obj.rotation_euler = (RNG.uniform(-.012, .012), RNG.uniform(-.012, .012), RNG.uniform(-.018, .018))
+    obj.location.x += RNG.uniform(-.006, .006)
+    obj.location.z += RNG.uniform(-.005, .005)
+    return obj
+
+
 def sphere(name, location, size, mat, detail=2):
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=detail, radius=1, location=location)
     obj = bpy.context.object
@@ -73,10 +84,36 @@ def sphere(name, location, size, mat, detail=2):
 
 
 def cylinder(name, location, radius, depth, mat):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=radius, depth=depth, location=location)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=radius, depth=depth, location=location)
     obj = bpy.context.object
     obj.name = name
     obj.data.materials.append(mat)
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = len(polygon.vertices) == 4
+    return obj
+
+
+def fir_sprig(name, origin, yaw, mat, needles=90):
+    """A fan of thin needles around a twig, built as one mesh."""
+    vertices, faces = [], []
+    ox, oy, oz = origin
+    for _ in range(needles):
+        along = RNG.uniform(-.30, .30)
+        spread = RNG.uniform(-1, 1)
+        length = RNG.uniform(.09, .17)
+        angle = yaw + spread * 1.05
+        base = Vector((ox + along * math.cos(yaw), oy + along * math.sin(yaw), oz + RNG.uniform(-.015, .02)))
+        tip = base + Vector((math.cos(angle + math.pi / 2) * length * .9, math.sin(angle + math.pi / 2) * length * .5,
+                             RNG.uniform(-.03, .08) - abs(spread) * .03))
+        side_step = Vector((math.cos(yaw), math.sin(yaw), 0)) * .009
+        index = len(vertices)
+        vertices.extend([tuple(base - side_step), tuple(base + side_step), tuple(tip)])
+        faces.append((index, index + 1, index + 2))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(mat)
+    obj = bpy.data.objects.new(name, mesh)
+    scene.collection.objects.link(obj)
     return obj
 
 
@@ -84,16 +121,31 @@ def frame(seconds):
     return round(seconds * FPS) + 1
 
 
-stone = [material(f'Kiln brick {i + 1}', (r, g, b), noise=.28) for i, (r, g, b) in enumerate([
-    (.19, .067, .043), (.22, .081, .052), (.27, .113, .074),
-    (.17, .063, .048), (.31, .13, .088), (.24, .093, .060),
+def occlude(mat, distance=.18):
+    """Darken crevices with ambient occlusion so bricks read as solid, grimy masonry."""
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    shader = nodes.get('Principled BSDF')
+    base = shader.inputs['Base Color'].default_value
+    ao = nodes.new('ShaderNodeAmbientOcclusion')
+    ao.inputs['Distance'].default_value = distance
+    ao.inputs['Color'].default_value = base
+    links.new(ao.outputs['Color'], shader.inputs['Base Color'])
+    shader.inputs['Roughness'].default_value = .88
+
+
+stone = [material(f'Kiln brick {i + 1}', (r, g, b), noise=.55) for i, (r, g, b) in enumerate([
+    (.115, .050, .036), (.150, .060, .042), (.195, .085, .058),
+    (.100, .046, .038), (.225, .098, .068), (.165, .070, .048),
 ])]
+for brick_material in stone:
+    occlude(brick_material)
 plaster = material('Pine green plaster', (.024, .052, .036), noise=.06)
 trim = material('Carved pine green timber', (.028, .075, .047), noise=.12)
 floor = material('Smoked oak', (.092, .044, .027), noise=.14)
 soot = material('Soot dark mortar', (.036, .023, .018), noise=.17)
 mantel = material('Weathered sandstone', (.29, .19, .12), noise=.15)
-bark = material('Split charcoal bark', (.087, .036, .019), noise=.45)
+bark = material('Split charcoal bark', (.045, .020, .011), noise=.7)
+occlude(bark, .12)
 endgrain = material('Pale end grain', (.38, .16, .060), noise=.34)
 pine = material('Winter fir needles', (.018, .082, .031), noise=.28)
 berry = material('Holly berries', (.35, .017, .026), roughness=.33)
@@ -112,19 +164,23 @@ for row in range(8):
     for sign in (-1, 1):
         for col in range(2):
             x = sign * (1.5 + col * .51)
-            cube('Surround brick', (x, -.41, z), (.49, .96, .285), RNG.choice(stone), .027)
+            jitter_brick(cube('Surround brick', (x, -.41, z), (.49, .96, .285), RNG.choice(stone), .014))
     for col in range(6):
         x = (col - 2.5) * .427
-        cube('Fireback brick', (x, .37, z), (.41, .10, .285), RNG.choice(stone), .018)
+        jitter_brick(cube('Fireback brick', (x, .37, z), (.41, .10, .285), RNG.choice(stone), .02))
 for i in range(7):
     x = (i - 3) * .413
-    cube('Lintel brick', (x, -.41, 2.49), (.395, .96, .305), RNG.choice(stone), .026)
+    jitter_brick(cube('Lintel brick', (x, -.41, 2.49), (.395, .96, .305), RNG.choice(stone), .014))
 cube('Mantel lower molding', (0, -.47, 2.70), (4.75, 1.15, .18), mantel, .047)
 cube('Mantel cap', (0, -.52, 2.83), (5.10, 1.24, .14), mantel, .041)
 
 for x, y, angle in [(-.39, -.65, 1.18), (.34, -.30, 1.78), (0, -.53, 2.00), (.51, -.56, 1.28)]:
     log = cylinder('Split firewood', (x, y, .49), .19, 1.48, bark)
     log.data.materials.append(endgrain)
+    bark_cloud = bpy.data.textures.new('Bark relief', 'CLOUDS')
+    bark_cloud.noise_scale = .18
+    rough = log.modifiers.new('Rough bark', 'DISPLACE')
+    rough.texture, rough.strength, rough.mid_level = bark_cloud, .07, .5
     for polygon in log.data.polygons:
         if len(polygon.vertices) > 4:
             polygon.material_index = 1
@@ -134,9 +190,8 @@ for side in (-1, 1):
     for i in range(6):
         x = side * (1.06 + i * .175)
         y = -.77 - RNG.random() * .20
-        foliage = sphere('Fir bough', (x, y, 2.94), (.28, .094, .069), pine)
-        foliage.rotation_euler.z = side * (.20 + RNG.random() * .50)
-        sphere('Holly berry', (x - .02, y - .045, 3.01), (.039, .039, .043), berry)
+        fir_sprig('Fir bough', (x, y, 2.97), side * (.20 + RNG.random() * .50), pine)
+        sphere('Holly berry', (x - .02, y - .045, 3.03), (.039, .039, .043), berry)
     x = side * 1.95
     cylinder('Brass candle base', (x, -.52, 2.94), .16, .07, brass)
     cylinder('Pillar candle', (x, -.52, 3.14), .11, .34, wax)
@@ -208,11 +263,97 @@ def flame(name, location, phase, width, height, mat):
 
 
 flame_mat = flame_material()
-for i in range(13):
-    x = (i % 7 - 3) * .22 + RNG.uniform(-.09, .09)
-    y = -.36 - (i // 7) * .28
-    flame('Curling flame', (x, y, .53), RNG.uniform(0, math.tau),
-          RNG.uniform(.13, .27), RNG.uniform(.47, 1.53), flame_mat)
+
+
+def fire_volume():
+    """Real fire: an emissive noise volume that scrolls upward while it sways."""
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -.5, 1.4))
+    box = bpy.context.object
+    box.name = 'Fire volume'
+    box.scale = (1.7, 1.2, 1.9)
+    box.visible_shadow = False
+    mat = bpy.data.materials.new('Fire')
+    mat.use_nodes = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    for existing in list(nodes):
+        nodes.remove(existing)
+
+    def node(kind, **values):
+        item = nodes.new(kind)
+        for key, value in values.items():
+            setattr(item, key, value)
+        return item
+
+    coords = node('ShaderNodeTexCoord')
+    split = node('ShaderNodeSeparateXYZ')
+    links.new(coords.outputs['Generated'], split.inputs[0])
+    flat = node('ShaderNodeCombineXYZ')
+    links.new(split.outputs['X'], flat.inputs['X'])
+    links.new(split.outputs['Y'], flat.inputs['Y'])
+    radius = node('ShaderNodeVectorMath', operation='DISTANCE')
+    radius.inputs[1].default_value = (.5, .5, 0)
+    links.new(flat.outputs[0], radius.inputs[0])
+    round_mask = node('ShaderNodeMapRange', interpolation_type='SMOOTHSTEP')
+    round_mask.inputs['From Min'].default_value, round_mask.inputs['From Max'].default_value = .02, .5
+    round_mask.inputs['To Min'].default_value, round_mask.inputs['To Max'].default_value = 1, 0
+    links.new(radius.outputs['Value'], round_mask.inputs['Value'])
+    height_mask = node('ShaderNodeMapRange', interpolation_type='SMOOTHSTEP')
+    height_mask.inputs['From Min'].default_value, height_mask.inputs['From Max'].default_value = .12, 1.05
+    height_mask.inputs['To Min'].default_value, height_mask.inputs['To Max'].default_value = 1, 0
+    links.new(split.outputs['Z'], height_mask.inputs['Value'])
+
+    mapping = node('ShaderNodeMapping')
+    mapping.inputs['Scale'].default_value = (1, 1, .38)
+    links.new(coords.outputs['Generated'], mapping.inputs['Vector'])
+    turbulence = node('ShaderNodeTexNoise', noise_dimensions='3D')
+    turbulence.inputs['Scale'].default_value = 5.2
+    turbulence.inputs['Detail'].default_value = 5
+    turbulence.inputs['Roughness'].default_value = .62
+    turbulence.inputs['Distortion'].default_value = .55
+    links.new(mapping.outputs[0], turbulence.inputs['Vector'])
+    contrast = node('ShaderNodeMapRange')
+    contrast.inputs['From Min'].default_value, contrast.inputs['From Max'].default_value = .30, .60
+    links.new(turbulence.outputs['Fac'], contrast.inputs['Value'])
+
+    shape = node('ShaderNodeMath', operation='MULTIPLY')
+    links.new(round_mask.outputs['Result'], shape.inputs[0])
+    links.new(height_mask.outputs['Result'], shape.inputs[1])
+    body = node('ShaderNodeMath', operation='MULTIPLY')
+    links.new(shape.outputs[0], body.inputs[0])
+    links.new(contrast.outputs['Result'], body.inputs[1])
+    sharpen = node('ShaderNodeValToRGB')
+    sharpen.color_ramp.elements[0].position, sharpen.color_ramp.elements[1].position = .14, .52
+    links.new(body.outputs[0], sharpen.inputs['Fac'])
+    density = node('ShaderNodeMath', operation='MULTIPLY')
+    density.inputs[1].default_value = 4
+    links.new(sharpen.outputs['Color'], density.inputs[0])
+
+    tint = node('ShaderNodeValToRGB')
+    tint.color_ramp.elements.remove(tint.color_ramp.elements[1])
+    for i, (position, color) in enumerate([(.0, (1, .04, .004)), (.35, (1, .22, .018)), (.7, (1, .62, .16)), (1, (1, .9, .55))]):
+        item = tint.color_ramp.elements[0] if i == 0 else tint.color_ramp.elements.new(position)
+        item.position, item.color = position, (*color, 1)
+    links.new(sharpen.outputs['Color'], tint.inputs['Fac'])
+
+    volume = node('ShaderNodeVolumePrincipled')
+    volume.inputs['Color'].default_value = (0, 0, 0, 1)
+    glow = node('ShaderNodeMath', operation='MULTIPLY')
+    glow.inputs[1].default_value = 7
+    links.new(sharpen.outputs['Color'], glow.inputs[0])
+    links.new(glow.outputs[0], volume.inputs['Emission Strength'])
+    links.new(density.outputs[0], volume.inputs['Density'])
+    links.new(tint.outputs['Color'], volume.inputs['Emission Color'])
+    out = node('ShaderNodeOutputMaterial')
+    links.new(volume.outputs[0], out.inputs['Volume'])
+    box.data.materials.append(mat)
+    for step in range(0, 217, 4):
+        t = step / FPS
+        mapping.inputs['Location'].default_value = (.28 * math.sin(t * 2.1), .2 * math.sin(t * 1.7 + 1), -t * 1.9)
+        mapping.inputs['Location'].keyframe_insert('default_value', frame=step + 1)
+    return box
+
+
+fire_volume()
 for side in (-1, 1):
     flame('Candle flame', (side * 1.95, -.52, 3.30), side * .7, .038, .18, flame_mat)
 
@@ -308,26 +449,17 @@ light('Soft warm key', 'AREA', (-3.8, -4.5, 6.5), (1, .77, .54), 710, 5)
 light('Quiet green fill', 'AREA', (3.6, -2.2, 4.6), (.70, .86, .78), 255, 4)
 scene.world = bpy.data.worlds.new('Night ambience')
 scene.world.use_nodes = True
-scene.world.node_tree.nodes.get('Background').inputs['Strength'].default_value = .20
+scene.world.node_tree.nodes.get('Background').inputs['Strength'].default_value = .10
 
-bpy.ops.object.camera_add(location=(0, -10.9, 4.07))
-camera = bpy.context.object
-camera.rotation_euler = (Vector((0, 0, 2.57)) - camera.location).to_track_quat('-Z', 'Y').to_euler()
-camera.data.type = 'ORTHO'
-camera.data.ortho_scale = 8.65
-scene.camera = camera
-scene.render.engine = 'CYCLES'
-scene.cycles.samples = 4
-scene.cycles.use_denoising = True
-scene.cycles.max_bounces = 4
-scene.cycles.transparent_max_bounces = 24
-scene.render.resolution_x, scene.render.resolution_y = 640, 400
-scene.render.resolution_percentage = 100
-scene.render.fps = FPS
-scene.frame_start, scene.frame_end = 1, 9 * FPS
+camera = make_camera(scene, 'Fireplace camera', (0, -9.8, 3.0), (0, 0, 2.55), 40, fstop=2.8)
+configure_render(scene, FPS, 9)
+scene.cycles.transparent_max_bounces = 40
+scene.cycles.volume_bounces = 1
+scene.cycles.volume_max_steps = 512
 
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 if '--check' in args:
+    scene.cycles.samples = 48
     scene.frame_set(frame(float(args[1]) if len(args) > 1 else 7.4))
     scene.render.filepath = str(Path(tempfile.gettempdir()) / 'fireplace-check.png')
     bpy.ops.render.render(write_still=True)
