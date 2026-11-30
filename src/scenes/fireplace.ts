@@ -1,15 +1,18 @@
 import * as THREE from 'three'
+import { brickMap, woodTexture, noiseTexture } from './materials'
 import { registerScene } from './scene'
+import { softDotTexture } from './sprites'
 import { fitText } from './textTexture'
 import { ThreeScene, clamp01, easeInOut, span } from './threeBase'
 
-const FIRE_COUNT = 220
-const SMOKE_COUNT = 1500
+const FIRE_COUNT = 420
+const EMBER_COUNT = 46
+const SMOKE_COUNT = 2400
 const NAME_W = 512
 const NAME_H = 192
 /** World size of the floating name. */
 const NAME_WORLD_W = 4.6
-const NAME_CENTER = new THREE.Vector3(0, 3.4, 1.4)
+const NAME_CENTER = new THREE.Vector3(0, 3.7, 1.4)
 
 /** Picks `count` random points that fall on opaque pixels, as fractions of the canvas (0..1). */
 export function sampleTextPoints(canvas: HTMLCanvasElement, count: number): { x: number; y: number }[] {
@@ -47,98 +50,116 @@ function drawSmokeText(text: string, fontFamily: string): HTMLCanvasElement {
   return canvas
 }
 
-function softSprite(inner: string, outer: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 64
-  const ctx = canvas.getContext('2d')
-  if (ctx) {
-    const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-    gradient.addColorStop(0, inner)
-    gradient.addColorStop(1, outer)
-    ctx.fillStyle = gradient
-    ctx.fillRect(0, 0, 64, 64)
-  }
-  return new THREE.CanvasTexture(canvas)
-}
-
-function brickTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 256
-  const ctx = canvas.getContext('2d')
-  if (ctx) {
-    ctx.fillStyle = '#2a1d17'
-    ctx.fillRect(0, 0, 256, 256)
-    for (let row = 0; row < 8; row++) {
-      for (let col = 0; col < 5; col++) {
-        const x = col * 56 - (row % 2 ? 28 : 0)
-        const shade = 70 + Math.floor(Math.random() * 40)
-        ctx.fillStyle = `rgb(${shade + 40}, ${shade}, ${shade - 20})`
-        ctx.fillRect(x + 2, row * 32 + 2, 52, 28)
-      }
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-  texture.repeat.set(3, 2.4)
-  return texture
-}
-
 /** A crackling hearth. Names rise out of the smoke and gather into letters. */
 export class FireplaceScene extends ThreeScene {
   private fire!: THREE.Points
   private fireVel = new Float32Array(FIRE_COUNT * 3)
   private fireLife = new Float32Array(FIRE_COUNT)
+  private embers!: THREE.Points
+  private emberVel = new Float32Array(EMBER_COUNT * 3)
+  private emberLife = new Float32Array(EMBER_COUNT)
   private smoke!: THREE.Points
   private smokeStart = new Float32Array(SMOKE_COUNT * 3)
   private smokeTarget = new Float32Array(SMOKE_COUNT * 3)
   private smokeDelay = new Float32Array(SMOKE_COUNT)
   private smokeSeed = new Float32Array(SMOKE_COUNT)
   private light!: THREE.PointLight
+  private coals!: THREE.Mesh
+  private clock = 0
 
   protected build(): void {
     this.camera.position.set(0, 2.4, 7.5)
-    this.camera.lookAt(0, 2.2, 0)
-    this.scene.add(new THREE.AmbientLight(0x553322, 0.9))
+    this.camera.lookAt(0, 2.3, 0)
+    this.scene.environmentIntensity = 0.08
+    this.renderer.toneMappingExposure = 1.15
+    this.setFinish(0.55, 0.04)
+    if (this.bloom) {
+      this.bloom.threshold = 0.7
+      this.bloom.strength = 0.6
+      this.bloom.radius = 0.8
+    }
+    this.scene.add(new THREE.HemisphereLight(0x6b4a3a, 0x120a07, 0.35))
 
+    const brick = brickMap(4, [2.6, 2.1])
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(11, 7.5, 0.4),
-      new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 1 }),
+      new THREE.MeshStandardMaterial({ map: brick, bumpMap: brick, bumpScale: 3, roughness: 0.95 }),
     )
     wall.position.set(0, 3.2, -1.7)
+    wall.receiveShadow = true
     this.scene.add(wall)
 
-    const opening = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.7, 0.2), new THREE.MeshBasicMaterial({ color: 0x0a0503 }))
+    // The firebox: a deep dark recess, sooty at the back.
+    const opening = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.7, 0.2), new THREE.MeshBasicMaterial({ color: 0x060302 }))
     opening.position.set(0, 1.35, -1.45)
     this.scene.add(opening)
+    const surround = new THREE.MeshStandardMaterial({ color: 0x3b2a22, roughness: 0.9, bumpMap: noiseTexture(256, 3, 17, [3, 1]), bumpScale: 1.5 })
+    for (const x of [-2.15, 2.15]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.85, 0.5), surround)
+      post.position.set(x, 1.42, -1.35)
+      this.scene.add(post)
+    }
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.4, 0.5), surround)
+    lintel.position.set(0, 2.9, -1.35)
+    this.scene.add(lintel)
 
-    const mantel = new THREE.Mesh(
-      new THREE.BoxGeometry(6, 0.35, 1),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color(this.theme.colors.danger), roughness: 0.7 }),
-    )
-    mantel.position.set(0, 2.85, -1.2)
+    const walnut = new THREE.MeshStandardMaterial({ map: woodTexture('#3a2314', 3, [2, 1]), roughness: 0.5, metalness: 0 })
+    const mantel = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.3, 0.95), walnut)
+    mantel.position.set(0, 3.2, -1.05)
     this.scene.add(mantel)
+    const moulding = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, 0.75), walnut)
+    moulding.position.set(0, 3.0, -1.2)
+    this.scene.add(moulding)
 
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 8), new THREE.MeshStandardMaterial({ color: 0x1a0f0a }))
+    const hearth = new THREE.Mesh(
+      new THREE.BoxGeometry(5.4, 0.18, 1.7),
+      new THREE.MeshStandardMaterial({ color: 0x4a3a33, roughness: 0.75, bumpMap: noiseTexture(256, 2, 23, [3, 1]), bumpScale: 1.2 }),
+    )
+    hearth.position.set(0, 0.09, -0.65)
+    this.scene.add(hearth)
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(16, 10),
+      new THREE.MeshStandardMaterial({ map: woodTexture('#24160e', 9, [6, 4]), roughness: 0.4 }),
+    )
     floor.rotation.x = -Math.PI / 2
-    floor.position.set(0, 0, 1)
+    floor.position.set(0, -0.001, 1)
     this.scene.add(floor)
 
-    const logMaterial = new THREE.MeshStandardMaterial({ color: 0x3a2412, roughness: 1 })
-    for (const angle of [0.35, -0.35]) {
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 2.2, 12), logMaterial)
-      log.rotation.z = Math.PI / 2
-      log.rotation.y = angle
-      log.position.set(0, 0.22, -1.1)
-      this.scene.add(log)
-    }
+    this.buildLogs()
 
-    this.light = new THREE.PointLight(0xff8a3d, 70, 18)
-    this.light.position.set(0, 1.0, -0.4)
+    this.light = new THREE.PointLight(0xff8a3d, 30, 22, 2)
+    this.light.position.set(0, 0.9, -0.6)
     this.scene.add(this.light)
 
     this.buildFire()
     this.buildSmoke()
-    this.addSnow(120)
+    this.addSnow(60)
+  }
+
+  private buildLogs(): void {
+    const bark = new THREE.MeshStandardMaterial({ map: woodTexture('#2a170c', 5, [1, 2]), roughness: 1, bumpMap: noiseTexture(256, 2, 31, [2, 2]), bumpScale: 2 })
+    const logs: [number, number, number, number][] = [
+      [-0.3, 0.3, 0.36, -1.15],
+      [0.25, -0.25, 0.3, -1.1],
+      [0.0, 0.05, 0.62, -1.28],
+    ]
+    for (const [x, angle, y, z] of logs) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 2.1, 20), bark)
+      log.rotation.z = Math.PI / 2
+      log.rotation.y = angle
+      log.position.set(x, y, z)
+      this.scene.add(log)
+    }
+    // A bed of glowing coals under the logs.
+    this.coals = new THREE.Mesh(
+      new THREE.CircleGeometry(1.0, 32),
+      new THREE.MeshStandardMaterial({ color: 0x220800, emissive: 0xff5a14, emissiveIntensity: 1.6, roughness: 1, bumpMap: noiseTexture(128, 1, 41, [4, 4]), bumpScale: 3 }),
+    )
+    this.coals.rotation.x = -Math.PI / 2
+    this.coals.scale.set(1.15, 0.6, 1)
+    this.coals.position.set(0, 0.2, -1.1)
+    this.scene.add(this.coals)
   }
 
   private buildFire(): void {
@@ -151,25 +172,54 @@ export class FireplaceScene extends ThreeScene {
     this.fire = new THREE.Points(
       geometry,
       new THREE.PointsMaterial({
-        size: 0.75,
-        map: softSprite('rgba(255,255,255,1)', 'rgba(255,255,255,0)'),
+        size: 0.85,
+        map: softDotTexture(),
         vertexColors: true,
         blending: THREE.AdditiveBlending,
         transparent: true,
         depthWrite: false,
       }),
     )
+    this.fire.frustumCulled = false
     this.scene.add(this.fire)
+
+    const emberPositions = new Float32Array(EMBER_COUNT * 3)
+    for (let i = 0; i < EMBER_COUNT; i++) this.respawnEmber(i, emberPositions, true)
+    const emberGeometry = new THREE.BufferGeometry()
+    emberGeometry.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3))
+    this.embers = new THREE.Points(
+      emberGeometry,
+      new THREE.PointsMaterial({
+        size: 0.07,
+        color: new THREE.Color(1, 0.55, 0.15).multiplyScalar(2.2),
+        map: softDotTexture(),
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+      }),
+    )
+    this.embers.frustumCulled = false
+    this.scene.add(this.embers)
   }
 
   private respawnFire(i: number, positions: Float32Array, scatter = false): void {
-    positions[i * 3] = (Math.random() - 0.5) * 1.6
-    positions[i * 3 + 1] = 0.25 + (scatter ? Math.random() * 1.2 : 0)
+    positions[i * 3] = (Math.random() - 0.5) * 1.4
+    positions[i * 3 + 1] = 0.3 + (scatter ? Math.random() * 1.3 : 0)
     positions[i * 3 + 2] = -1.15 + (Math.random() - 0.5) * 0.4
     this.fireVel[i * 3] = (Math.random() - 0.5) * 0.25
-    this.fireVel[i * 3 + 1] = 0.9 + Math.random() * 1.1
+    this.fireVel[i * 3 + 1] = 0.9 + Math.random() * 1.2
     this.fireVel[i * 3 + 2] = 0
     this.fireLife[i] = scatter ? Math.random() : 1
+  }
+
+  private respawnEmber(i: number, positions: Float32Array, scatter = false): void {
+    positions[i * 3] = (Math.random() - 0.5) * 1.3
+    positions[i * 3 + 1] = 0.4 + (scatter ? Math.random() * 2.2 : 0)
+    positions[i * 3 + 2] = -1.15 + (Math.random() - 0.5) * 0.5
+    this.emberVel[i * 3] = (Math.random() - 0.5) * 0.5
+    this.emberVel[i * 3 + 1] = 0.8 + Math.random() * 1.2
+    this.emberVel[i * 3 + 2] = (Math.random() - 0.3) * 0.3
+    this.emberLife[i] = scatter ? Math.random() : 1
   }
 
   private buildSmoke(): void {
@@ -178,8 +228,9 @@ export class FireplaceScene extends ThreeScene {
     this.smoke = new THREE.Points(
       geometry,
       new THREE.PointsMaterial({
-        size: 0.17,
-        map: softSprite('rgba(235,235,235,0.95)', 'rgba(200,200,200,0)'),
+        size: 0.115,
+        color: 0xfff1e0,
+        map: softDotTexture(),
         transparent: true,
         depthWrite: false,
         opacity: 0,
@@ -213,6 +264,7 @@ export class FireplaceScene extends ThreeScene {
   }
 
   protected tick(dt: number, revealT: number): void {
+    this.clock += dt
     this.updateFire(dt)
     if (revealT >= 0) this.updateSmoke(revealT)
   }
@@ -227,11 +279,27 @@ export class FireplaceScene extends ThreeScene {
       arr[i * 3] += (this.fireVel[i * 3] + Math.sin(this.fireLife[i] * 9 + i) * 0.25) * dt
       arr[i * 3 + 1] += this.fireVel[i * 3 + 1] * dt
       const life = clamp01(this.fireLife[i])
-      col.setXYZ(i, life * 1.0, life * life * 0.55, life * life * life * 0.15)
+      // Black-body ramp: white-yellow at the base, orange in the middle, deep red and gone at the tip.
+      col.setXYZ(i, life * 0.9, life * life * 0.5, life * life * life * 0.14)
     }
     pos.needsUpdate = true
     col.needsUpdate = true
-    this.light.intensity = 60 + Math.random() * 25
+
+    const emberPos = this.embers.geometry.getAttribute('position') as THREE.BufferAttribute
+    const e = emberPos.array as Float32Array
+    for (let i = 0; i < EMBER_COUNT; i++) {
+      this.emberLife[i] -= dt * 0.35
+      if (this.emberLife[i] <= 0) this.respawnEmber(i, e)
+      e[i * 3] += (this.emberVel[i * 3] + Math.sin(this.clock * 3 + i) * 0.3) * dt
+      e[i * 3 + 1] += this.emberVel[i * 3 + 1] * dt
+      e[i * 3 + 2] += this.emberVel[i * 3 + 2] * dt
+    }
+    emberPos.needsUpdate = true
+
+    // A slow breathing glow plus quick flicker, like a real fire throwing light on the room.
+    const flicker = 1 + Math.sin(this.clock * 7) * 0.08 + Math.sin(this.clock * 13.3) * 0.06 + (Math.random() - 0.5) * 0.12
+    this.light.intensity = 30 * flicker
+    ;(this.coals.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.4 + Math.sin(this.clock * 2.2) * 0.35
   }
 
   private updateSmoke(t: number): void {

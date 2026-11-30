@@ -84,3 +84,56 @@ export function hexWithAlpha(hex: string, alpha: number): string {
   const color = new THREE.Color(hex)
   return `rgba(${Math.round(color.r * 255)},${Math.round(color.g * 255)},${Math.round(color.b * 255)},${alpha})`
 }
+
+/** Dark stained wood: long grain streaks in the given colour, for mantels, floors and logs. */
+export function woodTexture(color: string, seed: number, repeat: [number, number] = [1, 1]): THREE.CanvasTexture {
+  return paintTexture(
+    512,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, w, h)
+      const random = seeded(seed)
+      for (let i = 0; i < 160; i++) {
+        const y = random() * h
+        ctx.strokeStyle = `rgba(${random() > 0.4 ? '0,0,0' : '255,230,200'},${0.05 + random() * 0.12})`
+        ctx.lineWidth = 0.6 + random() * 2.4
+        ctx.beginPath()
+        ctx.moveTo(0, y)
+        for (let x = 0; x <= w; x += 32) ctx.lineTo(x, y + Math.sin(x * 0.02 + i) * 3 + (random() - 0.5) * 2)
+        ctx.stroke()
+      }
+    },
+    { repeat },
+  )
+}
+
+/** Weathered brick with mortar lines; used both as the colour map and as its own bump map. */
+export function brickMap(seed: number, repeat: [number, number]): THREE.CanvasTexture {
+  return paintTexture(
+    512,
+    512,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#3a2a22'
+      ctx.fillRect(0, 0, w, h)
+      const random = seeded(seed)
+      const rows = 8
+      const cols = 4
+      const bw = w / cols
+      const bh = h / rows
+      for (let row = 0; row < rows; row++) {
+        for (let col = -1; col <= cols; col++) {
+          const x = col * bw + (row % 2 ? bw / 2 : 0)
+          const tone = 0.75 + random() * 0.4
+          ctx.fillStyle = `rgb(${Math.round(128 * tone)},${Math.round(80 * tone)},${Math.round(64 * tone)})`
+          ctx.fillRect(x + 4, row * bh + 4, bw - 8, bh - 8)
+          for (let speck = 0; speck < 40; speck++) {
+            ctx.fillStyle = `rgba(${random() > 0.5 ? '0,0,0' : '255,210,170'},${random() * 0.12})`
+            ctx.fillRect(x + 4 + random() * (bw - 8), row * bh + 4 + random() * (bh - 8), 2 + random() * 5, 2 + random() * 3)
+          }
+        }
+      }
+    },
+    { repeat },
+  )
+}
