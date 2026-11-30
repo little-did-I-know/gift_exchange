@@ -11,6 +11,8 @@ import type { Quality } from './quality'
 import { softDotTexture } from './sprites'
 import { REVEAL_MS } from './scene'
 import type { Scene } from './scene'
+import { RevealFilm } from './revealFilm'
+import type { FilmOptions } from './revealFilm'
 
 const MAX_FRAME_SEC = 0.05
 const MAX_PIXEL_RATIO = 2
@@ -69,6 +71,9 @@ export abstract class ThreeScene implements Scene {
   private snow: THREE.Points | null = null
   private composer: EffectComposer | null = null
   private finishPass: ShaderPass | null = null
+  private film?: RevealFilm
+
+  constructor(private readonly filmOptions?: FilmOptions) {}
 
   mount(container: HTMLElement, theme: Theme): void {
     this.container = container
@@ -85,6 +90,7 @@ export abstract class ThreeScene implements Scene {
     this.addEnvironment()
     this.renderer.domElement.setAttribute('aria-hidden', 'true')
     container.append(this.renderer.domElement)
+    if (this.filmOptions) this.film = new RevealFilm(container, this.filmOptions, theme)
 
     this.observer = new ResizeObserver(() => this.resize())
     this.observer.observe(container)
@@ -112,7 +118,9 @@ export abstract class ThreeScene implements Scene {
   reveal(giver: string, receiver: string, startOffsetMs: number): Promise<void> {
     if (this.revealT >= 0) this.endReveal()
     this.onRevealStart(giver, receiver)
+    this.film?.start(receiver)
     this.revealT = Math.max(0, startOffsetMs)
+    this.updateFilm()
     // Pose the set now: while paused tick() is skipped, and a late joiner would see an empty stage.
     this.tick(0, this.revealT)
     return new Promise((resolve) => {
@@ -122,10 +130,12 @@ export abstract class ThreeScene implements Scene {
 
   setPaused(paused: boolean): void {
     this.paused = paused
+    this.film?.setPaused(paused)
   }
 
   dispose(): void {
     cancelAnimationFrame(this.frameId)
+    this.film?.dispose()
     this.observer?.disconnect()
     this.finish?.()
     this.finish = null
@@ -212,6 +222,7 @@ export abstract class ThreeScene implements Scene {
 
   private endReveal(): void {
     this.revealT = -1
+    this.updateFilm()
     this.onRevealEnd()
     this.finish?.()
     this.finish = null
@@ -227,16 +238,28 @@ export abstract class ThreeScene implements Scene {
     this.camera.updateProjectionMatrix()
   }
 
+  private updateFilm(): void {
+    if (!this.film) return
+    this.film.update(this.revealT)
+    this.renderer.domElement.hidden = this.film.visible
+  }
+
   private readonly loop = (time: number): void => {
-    const dt = Math.min(MAX_FRAME_SEC, (time - this.lastTime) / 1000)
+    const elapsed = Math.max(0, (time - this.lastTime) / 1000)
+    const dt = Math.min(MAX_FRAME_SEC, elapsed)
     this.lastTime = time
     if (!this.paused) {
       if (this.revealT >= 0) {
-        this.revealT += dt * 1000
+        this.revealT += (this.film ? elapsed : dt) * 1000
         if (this.revealT >= REVEAL_MS) this.endReveal()
       }
       this.tick(dt, this.revealT)
       this.fallSnow(dt)
+    }
+    this.updateFilm()
+    if (this.renderer.domElement.hidden) {
+      this.frameId = requestAnimationFrame(this.loop)
+      return
     }
     if (this.composer) {
       if (this.finishPass) this.finishPass.uniforms.time.value = (time % 1000) / 1000

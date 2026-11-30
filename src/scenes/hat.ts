@@ -5,6 +5,7 @@ import { backdropTexture, noiseTexture, paperTexture, shade } from './materials'
 import { drawNameTexture } from './textTexture'
 import { ThreeScene, clamp01, easeInOut, easeOut, span } from './threeBase'
 import { registerScene } from './scene'
+import { revealFilms } from './revealFilms'
 
 const HAT_RADIUS = 1.5
 const HAT_HEIGHT = 1.35
@@ -239,4 +240,4 @@ export class HatScene extends ThreeScene {
   }
 }
 
-registerScene('hat', () => new HatScene())
+registerScene('hat', () => new HatScene(revealFilms.hat))

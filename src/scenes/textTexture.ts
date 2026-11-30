@@ -35,6 +35,7 @@ export interface TextureStyle {
   ink?: string
   width?: number
   height?: number
+  border?: boolean
 }
 
 /** Draws a name on a paper-colored canvas, to use as a texture. */
@@ -49,9 +50,11 @@ export function drawNameTexture(text: string, theme: Theme, style: TextureStyle 
 
   ctx.fillStyle = style.paper ?? theme.colors.paper
   ctx.fillRect(0, 0, width, height)
-  ctx.strokeStyle = theme.colors.accent
-  ctx.lineWidth = 8
-  ctx.strokeRect(12, 12, width - 24, height - 24)
+  if (style.border !== false) {
+    ctx.strokeStyle = theme.colors.accent
+    ctx.lineWidth = 8
+    ctx.strokeRect(12, 12, width - 24, height - 24)
+  }
 
   const basePx = 84
   ctx.font = `bold ${basePx}px ${theme.fontFamily}`

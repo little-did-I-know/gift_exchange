@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { Theme } from '../themes/themes'
 import { backdropTexture, noiseTexture, shade } from './materials'
 import { registerScene } from './scene'
+import { revealFilms } from './revealFilms'
 import { paintTexture } from './sprites'
 import { drawNameTexture } from './textTexture'
 import { ThreeScene, clamp01, easeInOut, easeOut, span } from './threeBase'
@@ -308,4 +309,4 @@ export class BallMachineScene extends ThreeScene {
   }
 }
 
-registerScene('ball-machine', () => new BallMachineScene())
+registerScene('ball-machine', () => new BallMachineScene(revealFilms['ball-machine']))

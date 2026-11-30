@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { revealFilms } from './revealFilms'
 import { backdropTexture, noiseTexture } from './materials'
 import { registerScene } from './scene'
 import { paintTexture, seeded } from './sprites'
@@ -9,8 +10,8 @@ import { ThreeScene, clamp01, easeInOut, easeOut, span } from './threeBase'
 const SHAKE_FROM = 1000
 const SHAKE_TO = 2400
 const SHAKE_MAX = 0.12
-const CONFETTI_COUNT = 160
-const CONFETTI_COLORS = [0xd6336c, 0x339af0, 0xffd43b, 0x69db7c, 0xffffff]
+const CONFETTI_COUNT = 64
+const CONFETTI_COLORS = [0xbc315e, 0x188e8e, 0x2857ad, 0xe09424]
 const LID_REST_Y = 1.62
 
 /** Radians the box is tilted at `tMs` into the reveal: a quick wobble that fades in and out. */
@@ -198,7 +199,7 @@ export class GiftBoxScene extends ThreeScene {
   protected onRevealStart(_giver: string, receiver: string): void {
     const material = this.card.material as THREE.MeshStandardMaterial
     material.map?.dispose()
-    material.map = new THREE.CanvasTexture(drawNameTexture(receiver, this.theme))
+    material.map = new THREE.CanvasTexture(drawNameTexture(receiver, this.theme, { border: false }))
     material.map.colorSpace = THREE.SRGBColorSpace
     material.map.anisotropy = 8
     material.opacity = 1
@@ -253,8 +254,9 @@ export class GiftBoxScene extends ThreeScene {
   private startBurst(): void {
     this.burst = true
     for (let i = 0; i < CONFETTI_COUNT; i++) {
-      this.confettiPos.set([(Math.random() - 0.5) * 1.4, 1.8, (Math.random() - 0.5) * 1.4], i * 3)
-      this.confettiVel.set([(Math.random() - 0.5) * 6, 4 + Math.random() * 6, (Math.random() - 0.3) * 5], i * 3)
+      const side = Math.random() < 0.5 ? -1 : 1
+      this.confettiPos.set([side * (0.1 + Math.random() * 0.6), 1.8, (Math.random() - 0.5) * 1.4], i * 3)
+      this.confettiVel.set([side * (1.4 + Math.random() * 2.6), 3.6 + Math.random() * 2.8, (Math.random() - 0.35) * 3], i * 3)
       this.confettiRot.set([Math.random() * 6, Math.random() * 6, Math.random() * 6], i * 3)
       this.confettiSpin.set([(Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14], i * 3)
     }
@@ -286,4 +288,4 @@ export class GiftBoxScene extends ThreeScene {
   }
 }
 
-registerScene('gift-box', () => new GiftBoxScene())
+registerScene('gift-box', () => new GiftBoxScene(revealFilms['gift-box']))

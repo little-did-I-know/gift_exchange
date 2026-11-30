@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { brickMap, woodTexture, noiseTexture } from './materials'
 import { registerScene } from './scene'
+import { revealFilms } from './revealFilms'
 import { softDotTexture } from './sprites'
 import { fitText } from './textTexture'
 import { ThreeScene, clamp01, easeInOut, span } from './threeBase'
@@ -324,4 +325,4 @@ export class FireplaceScene extends ThreeScene {
   }
 }
 
-registerScene('fireplace', () => new FireplaceScene())
+registerScene('fireplace', () => new FireplaceScene(revealFilms.fireplace))

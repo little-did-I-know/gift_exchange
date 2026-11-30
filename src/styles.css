@@ -67,6 +67,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .stage-wrap { display: grid; gap: 16px; }
 .stage-canvas { position: relative; width: 100%; aspect-ratio: 16 / 10; border-radius: 12px; overflow: hidden; background: var(--bg-deep); }
 .stage-canvas canvas { width: 100%; height: 100%; display: block; }
+.reveal-film { position: absolute; inset: 0; width: 100%; height: 100%; }
+.reveal-film-monochrome { filter: grayscale(1); }
+.stage-canvas .reveal-film-name {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.reveal-film-smoke { filter: drop-shadow(0 0 4px #e5a767) drop-shadow(0 0 10px #e0b98a); }
+.stage-canvas canvas[hidden] { display: none; }
 .stage-caption { text-align: center; font-size: 1.3rem; min-height: 2em; }
 .stage-overlay { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px; font-size: clamp(1.4rem, 6vw, 2.6rem); }
 .stage-list { max-height: 220px; overflow: auto; }

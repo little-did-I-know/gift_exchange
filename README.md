@@ -59,13 +59,13 @@ Keep the host tab open until the draw finishes. The room lives in the host's bro
 
 | Names from a hat (Cozy Holiday) | Fireplace (Cozy Holiday) |
 |---|---|
-| ![A slip is pulled from a hat and unfolds to show the name](docs/media/hat-holiday.gif) | ![Smoke rises from the fire and gathers into the letters of the name](docs/media/fireplace-holiday.gif) |
+| ![A folded slip rises from a felt hat and opens to reveal the name](docs/media/hat-holiday.gif) | ![A name emerges in the smoke above a flickering hearth](docs/media/fireplace-holiday.gif) |
 
 | Lottery ball machine (Game Show) | Unwrapping a gift (Playful Pastel) |
 |---|---|
-| ![Balls tumble in a globe and one opens to show the name](docs/media/ball-machine-game-show.gif) | ![A gift box shakes, the lid flies off and a name card rises out](docs/media/gift-box-pastel.gif) |
+| ![Numbered balls tumble in a lottery machine before one opens to reveal the name](docs/media/ball-machine-game-show.gif) | ![A gift box opens in a burst of confetti and a name card rises out](docs/media/gift-box-pastel.gif) |
 
-The Minimal theme uses the hat and the ball machine in black and white. These clips were recorded from the real scenes at about 7 frames a second and a small size, so the live version is smoother and sharper.
+The GIFs show sample names at 8 frames per second. The live app plays the Blender renders at 24 frames per second and adds the recipient's name in the browser. The Minimal theme shows the hat and ball machine in black and white. If a video cannot play, the app uses the real-time version of the scene.
 
 Devices without 3D support, and people who have asked their computer for reduced motion, get a simple text reveal instead, so nobody is locked out.
 
@@ -125,6 +125,8 @@ npm run host     # serve the built site from this computer
 ```
 
 While developing, `#/preview/<theme>/<scene>?step=0&t=4000` shows one scene without a live session. Themes: `holiday`, `game-show`, `minimal`, `pastel`. Scenes: `hat`, `fireplace`, `ball-machine`, `gift-box`.
+
+The editable Blender scenes are [Hat](docs/media/hat.blend), [Fireplace](docs/media/fireplace.blend), [Ball machine](docs/media/ball-machine.blend), and [Gift box](docs/media/gift-box.blend). To rebuild a scene and its bundled MP4 with Blender 5.3, run `blender -b -t 12 --python-exit-code 1 --python scripts/gift_box.py` from the repository root. Use `hat.py`, `fireplace.py`, or `ball_machine.py` in place of `gift_box.py` for the corresponding reveal. Substitute the Blender executable path if Blender is outside your PATH.
 
 Built with Vite, TypeScript, three.js (3D), cannon-es (physics), PeerJS (connections) and Vitest (tests).
 
