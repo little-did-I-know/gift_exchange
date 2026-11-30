@@ -1,6 +1,7 @@
-import { createScene, hasWebGL, prefersReducedMotion } from '../scenes/scene'
+﻿import { createScene, hasWebGL, prefersReducedMotion } from '../scenes/scene'
 import type { Scene } from '../scenes/scene'
 import '../scenes/hat'
+import '../scenes/fireplace'
 import type { SessionState } from '../session/state'
 import { applyTheme, getTheme } from '../themes/themes'
 import { clear, el } from './dom'
