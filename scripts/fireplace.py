@@ -161,16 +161,22 @@ cube('Hearth slab', (0, -.30, .13), (5.05, 2.45, .27), mantel, .075)
 cube('Firebox masonry', (0, .70, 1.49), (4.58, .7, 2.64), soot)
 for row in range(8):
     z = .37 + row * .305
+    # Running bond: every other course starts with a half brick, so joints never stack.
+    spans = [(1.255, 1.745), (1.745, 2.255)] if row % 2 == 0 else [(1.255, 1.50), (1.50, 1.99), (1.99, 2.255)]
     for sign in (-1, 1):
-        for col in range(2):
-            x = sign * (1.5 + col * .51)
-            jitter_brick(cube('Surround brick', (x, -.41, z), (.49, .96, .285), RNG.choice(stone), .014))
-    for col in range(6):
-        x = (col - 2.5) * .427
+        for left, right in spans:
+            width = right - left - .02 + RNG.uniform(-.012, .012)
+            x = sign * (left + right) / 2
+            jitter_brick(cube('Surround brick', (x, -.41, z), (width, .96, .285 + RNG.uniform(-.008, .008)), RNG.choice(stone), .014))
+    offset = 0 if row % 2 == 0 else .2135
+    for col in range(-3, 4):
+        x = col * .427 + offset
+        if abs(x) > 1.3:
+            continue
         jitter_brick(cube('Fireback brick', (x, .37, z), (.41, .10, .285), RNG.choice(stone), .02))
 for i in range(7):
     x = (i - 3) * .413
-    jitter_brick(cube('Lintel brick', (x, -.41, 2.49), (.395, .96, .305), RNG.choice(stone), .014))
+    jitter_brick(cube('Lintel brick', (x, -.41, 2.49), (.395 + RNG.uniform(-.02, .02), .96, .305), RNG.choice(stone), .014))
 cube('Mantel lower molding', (0, -.47, 2.70), (4.75, 1.15, .18), mantel, .047)
 cube('Mantel cap', (0, -.52, 2.83), (5.10, 1.24, .14), mantel, .041)
 
@@ -360,7 +366,7 @@ for side in (-1, 1):
 coal = emissive('Glowing coal', (1, .092, .006), 1.9)
 for i in range(17):
     sphere('Coal', (RNG.uniform(-1.04, 1.04), RNG.uniform(-.84, -.28), RNG.uniform(.3, .39)),
-           (.09, .095, .043), coal, 1)
+           (.09, .095, .043), coal, 3)
 spark = emissive('Orange spark', (1, .34, .046), 5)
 for i in range(24):
     ember = sphere('Drifting ember', (0, 0, 0), (.019, .019, .029), spark, 1)
